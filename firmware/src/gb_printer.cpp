@@ -90,13 +90,15 @@ bool GBPrinter::probe(uint8_t* status) {
   return packet(CMD_STATUS, nullptr, 0, status);
 }
 
+// Protocol reference: Pan Docs, https://gbdev.io/pandocs/Gameboy_Printer.html
 // After a print command: wait for the printer to start, then to finish.
+// Status goes 0x08 (data waiting) -> 0x06 (printing) -> 0x04 (done).
 bool GBPrinter::waitForPage() {
   uint8_t st = 0;
   bool started = false;
   uint32_t t0 = millis();
   for (;;) {
-    delay(150);
+    delay(40);  // the printer drops the link if it hears nothing for 100 ms, so poll well inside that
     if (!packet(CMD_STATUS, nullptr, 0, &st)) {
       snprintf(_error, sizeof(_error), "printer stopped answering while printing");
       return false;
