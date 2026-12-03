@@ -1,0 +1,628 @@
+'use strict';
+// Game Boy Printer relay.
+// Guests' phones upload print-ready images here; the ESP32 on the LAN long-polls
+// for the next job. Images are 2bpp Game Boy tile data: 160 px wide, 40 bytes per
+// pixel row, height a multiple of 16 rows.
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const PORT = Number(process.env.PORT) || 8790;
+const HOST = process.env.HOST || '0.0.0.0'; // the ESP32 reaches this over the LAN
+const GUEST_KEY = process.env.GUEST_KEY || '';
+const DEVICE_KEY = process.env.DEVICE_KEY || '';
+const MAX_ROWS = Number(process.env.MAX_ROWS) || 1152; // 8 Game Boy frames per job
+const MAX_QUEUE = Number(process.env.MAX_QUEUE) || 10;
+const RATE_MS = process.env.RATE_MS === undefined ? 10000 : Number(process.env.RATE_MS); // min gap between jobs per phone
+
+if (!GUEST_KEY || !DEVICE_KEY) {
+  console.error('Set GUEST_KEY and DEVICE_KEY (see .env.example).');
+  process.exit(1);
+}
+
+const WIDTH = 160;
+const BYTES_PER_ROW = 40;
+const BAND_BYTES = 640;
+const LONG_POLL_MS = 25000;
+const PRINT_TIMEOUT_MS = 5 * 60 * 1000;
+const KEEP_FINISHED_MS = 10 * 60 * 1000;
+const PAGE = path.join(__dirname, 'public', 'index.html');
+// Demo printer: pretends to print whenever the real ESP32 is not connected.
+const DEMO = process.env.DEMO_PRINTER === '1';
+const GALLERY_DIR = process.env.GALLERY_DIR || path.join(__dirname, 'gallery');
+const GALLERY_MAX = Number(process.env.GALLERY_MAX) || 200;
+// Waiting and in-progress prints are kept on disk so a relay or printer restart loses nothing.
+const QUEUE_DIR = process.env.QUEUE_DIR || path.join(__dirname, 'queue');
+const MAX_TRIES = Number(process.env.MAX_TRIES) || 5; // attempts per print before giving up
+const RETRY_WAIT_MS = process.env.RETRY_WAIT_MS === undefined ? 20000 : Number(process.env.RETRY_WAIT_MS);
+
+// People who asked for the photo download: name and phone number, one line each. Never served over the web.
+const GUESTS_FILE = process.env.GUESTS_FILE || path.join(__dirname, 'guests.csv');
+const ZIP_NAME = (process.env.ZIP_NAME || 'whiteley-xmas-26').replace(/[^\w.-]/g, '-'); // download is <ZIP_NAME>.zip
+const zipTokens = new Map(); // token -> expiry time
+const ZIP_TOKEN_MS = 60 * 60 * 1000;
+
+const jobs = new Map(); // id -> job
+const queue = []; // ids waiting for the printer
+let waiter = null; // the ESP32's parked long-poll
+let deviceLastSeen = Date.now(); // assume the ESP32 is about to reconnect, so the demo printer waits a minute after a restart
+let printerAnswering = true; // what the ESP32 last said about the printer on its cable
+let trouble = ''; // why the last print failed; cleared by the next good print
+let holdUntil = 0; // after a failed print, pause before trying the printer again
+const lastSubmit = new Map(); // ip -> time
+const wrongCodes = new Map(); // ip -> { count, until }
+const WRONG_CODE_LIMIT = 10;
+const WRONG_CODE_WINDOW_MS = 10 * 60 * 1000;
+
+const deviceOnline = () => Date.now() - deviceLastSeen < 60000;
+const printerOnline = () => DEMO || deviceOnline();
+
+if (DEMO) {
+  let demoBusy = false;
+  setInterval(() => {
+    if (demoBusy || deviceOnline() || !jobReady()) return;
+    const job = takeNext();
+    demoBusy = true;
+    const rows = job.tiles.length / BYTES_PER_ROW;
+    console.log(`job ${job.id} demo-printing ${rows} rows`);
+    setTimeout(() => {
+      demoBusy = false;
+      if (job.state === 'printing') finishJob(job);
+    }, 2000 + (rows / 144) * 2500); // roughly the pace of the real printer
+  }, 500).unref();
+}
+
+function sameKey(given, expected) {
+  const a = Buffer.from(String(given || ''));
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+// Guests may type the code by hand, so ignore case and stray spaces.
+function guestKeyOk(given) {
+  return sameKey(String(given || '').trim().toUpperCase(), GUEST_KEY.toUpperCase());
+}
+
+function send(res, code, body, headers = {}) {
+  const isBuf = Buffer.isBuffer(body);
+  const data = isBuf ? body : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body));
+  res.writeHead(code, {
+    'Content-Type': isBuf ? 'application/octet-stream' : typeof body === 'string' ? 'text/plain; charset=utf-8' : 'application/json',
+    'Content-Length': data.length,
+    'Cache-Control': 'no-store',
+    ...headers,
+  });
+  res.end(data);
+}
+
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) {
+        // Keep draining (and discarding) so the 413 reply can still be delivered.
+        chunks.length = 0;
+        reject(Object.assign(new Error('too large'), { code: 413 }));
+      } else chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+function clientIp(req) {
+  return req.headers['cf-connecting-ip'] || req.socket.remoteAddress || '?';
+}
+
+function exposureFrom(url) {
+  const e = parseInt(url.searchParams.get('exposure'), 10);
+  return e >= 1 && e <= 127 ? e : 64;
+}
+
+// ---- image helpers (used by the share-sheet endpoint) ----
+
+// grey: Uint8 array of width*height, 255 = white. Returns Game Boy tile data.
+function greyToTiles(grey, height) {
+  const rows = Math.ceil(height / 16) * 16;
+  const px = new Float32Array(WIDTH * rows).fill(255);
+  for (let i = 0; i < WIDTH * height; i++) px[i] = grey[i];
+  const tiles = Buffer.alloc(rows * BYTES_PER_ROW);
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < WIDTH; x++) {
+      const i = y * WIDTH + x;
+      const level = Math.max(0, Math.min(3, Math.round(px[i] / 85)));
+      const err = px[i] - level * 85;
+      // Floyd-Steinberg error diffusion
+      if (x + 1 < WIDTH) px[i + 1] += (err * 7) / 16;
+      if (y + 1 < rows) {
+        if (x > 0) px[i + WIDTH - 1] += (err * 3) / 16;
+        px[i + WIDTH] += (err * 5) / 16;
+        if (x + 1 < WIDTH) px[i + WIDTH + 1] += err / 16;
+      }
+      const shade = 3 - level; // 0 = white, 3 = black
+      const off = (Math.floor(y / 8) * 20 + Math.floor(x / 8)) * 16 + (y % 8) * 2;
+      const mask = 0x80 >> (x % 8);
+      if (shade & 1) tiles[off] |= mask;
+      if (shade & 2) tiles[off + 1] |= mask;
+    }
+  }
+  return tiles;
+}
+
+async function imageToTiles(buf) {
+  let sharp;
+  try {
+    sharp = require('sharp');
+  } catch {
+    throw Object.assign(new Error('photo sharing is not installed on the relay (npm install)'), { code: 501 });
+  }
+  const { data, info } = await sharp(buf)
+    .rotate() // honour the phone's orientation tag
+    .resize({ width: WIDTH })
+    .flatten({ background: '#ffffff' })
+    .greyscale()
+    .normalise()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const height = Math.min(info.height, MAX_ROWS);
+  const grey = new Uint8Array(WIDTH * height);
+  for (let i = 0; i < grey.length; i++) grey[i] = data[i * info.channels];
+  return greyToTiles(grey, height);
+}
+
+// ---- gallery: recent prints, kept on disk as raw tile data ----
+
+const gallery = []; // { id, rows, t }, oldest first
+fs.mkdirSync(GALLERY_DIR, { recursive: true });
+for (const name of fs.readdirSync(GALLERY_DIR)) {
+  const m = name.match(/^(\d+)-([0-9a-f]+)\.gbp$/);
+  if (m) gallery.push({ id: m[2], t: Number(m[1]), rows: fs.statSync(path.join(GALLERY_DIR, name)).size / BYTES_PER_ROW });
+}
+gallery.sort((a, b) => a.t - b.t);
+
+const galleryFile = (g) => path.join(GALLERY_DIR, `${g.t}-${g.id}.gbp`);
+
+function addToGallery(id, tiles) {
+  const entry = { id, rows: tiles.length / BYTES_PER_ROW, t: Date.now() };
+  // Listed straight away so the sender sees it the moment they land back on the home screen.
+  gallery.push(entry);
+  while (gallery.length > GALLERY_MAX) fs.unlink(galleryFile(gallery.shift()), () => {});
+  fs.writeFile(galleryFile(entry), tiles, (err) => {
+    if (!err) return;
+    console.error('gallery save failed:', err.message);
+    const i = gallery.indexOf(entry);
+    if (i >= 0) gallery.splice(i, 1);
+  });
+}
+
+// ---- download of every photo as one zip ----
+
+const CRC_TABLE = new Uint32Array(256).map((_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+const PNG_TONES = Buffer.from([0xf4, 0xf1, 0xe6, 0xa8, 0xa8, 0x98, 0x60, 0x62, 0x58, 0x1f, 0x2a, 0x1a]); // same four shades as the page
+const PNG_SCALE = 4;
+
+// Tile data -> a 4-colour PNG, enlarged 4x so it is not postage-stamp sized on a phone.
+function tilesToPng(tiles) {
+  const rows = tiles.length / BYTES_PER_ROW;
+  const line = WIDTH + 1; // filter byte + one byte per source pixel (four 2-bit copies of its shade)
+  const raw = Buffer.alloc(line * rows * PNG_SCALE);
+  for (let y = 0; y < rows; y++) {
+    const first = y * PNG_SCALE * line;
+    for (let x = 0; x < WIDTH; x++) {
+      const off = ((y >> 3) * 20 + (x >> 3)) * 16 + (y & 7) * 2;
+      const mask = 0x80 >> (x & 7);
+      raw[first + 1 + x] = ((tiles[off] & mask ? 1 : 0) | (tiles[off + 1] & mask ? 2 : 0)) * 0x55;
+    }
+    for (let k = 1; k < PNG_SCALE; k++) raw.copy(raw, first + k * line, first, first + line);
+  }
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(WIDTH * PNG_SCALE, 0);
+  head.writeUInt32BE(rows * PNG_SCALE, 4);
+  head[8] = 2; // bits per pixel
+  head[9] = 3; // palette
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', head),
+    chunk('PLTE', PNG_TONES),
+    chunk('IDAT', require('zlib').deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+// files: [{ name, data, t }]. Stored without compression (PNGs are already compressed).
+function makeZip(files) {
+  const parts = [];
+  const central = [];
+  let offset = 0;
+  for (const f of files) {
+    const name = Buffer.from(f.name);
+    const d = new Date(f.t);
+    const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+    const date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    const crc = crc32(f.data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(time, 10);
+    local.writeUInt16LE(date, 12);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(f.data.length, 18);
+    local.writeUInt32LE(f.data.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    const entry = Buffer.alloc(46);
+    entry.writeUInt32LE(0x02014b50, 0);
+    entry.writeUInt16LE(20, 4);
+    entry.writeUInt16LE(20, 6);
+    entry.writeUInt16LE(time, 12);
+    entry.writeUInt16LE(date, 14);
+    entry.writeUInt32LE(crc, 16);
+    entry.writeUInt32LE(f.data.length, 20);
+    entry.writeUInt32LE(f.data.length, 24);
+    entry.writeUInt16LE(name.length, 28);
+    entry.writeUInt32LE(offset, 42);
+    parts.push(local, name, f.data);
+    central.push(entry, name);
+    offset += 30 + name.length + f.data.length;
+  }
+  const dir = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(files.length, 8);
+  end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(dir.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, dir, end]);
+}
+
+async function galleryZip() {
+  const files = [];
+  const pad = (n) => String(n).padStart(2, '0');
+  for (const g of gallery.slice()) {
+    let tiles;
+    try {
+      tiles = await fs.promises.readFile(galleryFile(g));
+    } catch {
+      continue;
+    }
+    if (!tiles.length || tiles.length % BYTES_PER_ROW !== 0) continue;
+    const d = new Date(g.t);
+    const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+    files.push({ name: `${ZIP_NAME}/${stamp}-${g.id.slice(0, 4)}.png`, data: tilesToPng(tiles), t: g.t });
+  }
+  return makeZip(files);
+}
+
+const csvCell = (v) => `"${String(v).replace(/"/g, '""')}"`;
+
+// ---- queue ----
+
+function enqueue(req, tiles, exposure, showInGallery = true) {
+  const ip = clientIp(req);
+  const now = Date.now();
+  if (queue.length >= MAX_QUEUE) return { code: 429, error: 'The print queue is full. Try again in a minute.' };
+  if (now - (lastSubmit.get(ip) || 0) < RATE_MS) return { code: 429, error: 'Slow down a little, then try again.' };
+  lastSubmit.set(ip, now);
+  const job = { id: crypto.randomBytes(6).toString('hex'), tiles, exposure, tries: 0, state: 'queued', msg: '', updated: now };
+  try {
+    fs.writeFileSync(queueFile(job.id), tiles);
+  } catch (e) {
+    console.error('queue save failed:', e.message);
+  }
+  jobs.set(job.id, job);
+  queue.push(job.id);
+  saveQueue();
+  if (showInGallery) addToGallery(job.id, tiles);
+  console.log(`job ${job.id} queued: ${tiles.length / BYTES_PER_ROW} rows from ${ip}`);
+  if (waiter && jobReady()) {
+    const w = waiter;
+    waiter = null;
+    w();
+  }
+  return { code: 200, id: job.id, position: queue.length };
+}
+
+const queueFile = (id) => path.join(QUEUE_DIR, `${id}.gbp`);
+
+function saveQueue() {
+  const printing = [...jobs.values()].filter((j) => j.state === 'printing').map((j) => j.id);
+  const list = printing.concat(queue).map((id) => ({ id, exposure: jobs.get(id).exposure, tries: jobs.get(id).tries }));
+  try {
+    fs.writeFileSync(path.join(QUEUE_DIR, 'queue.json.tmp'), JSON.stringify(list));
+    fs.renameSync(path.join(QUEUE_DIR, 'queue.json.tmp'), path.join(QUEUE_DIR, 'queue.json'));
+  } catch (e) {
+    console.error('queue save failed:', e.message);
+  }
+}
+
+// Bring back whatever was waiting (or mid-print) when the relay last stopped.
+fs.mkdirSync(QUEUE_DIR, { recursive: true });
+try {
+  for (const e of JSON.parse(fs.readFileSync(path.join(QUEUE_DIR, 'queue.json'), 'utf8'))) {
+    if (!/^[0-9a-f]+$/.test(String(e.id))) continue;
+    let tiles;
+    try {
+      tiles = fs.readFileSync(queueFile(e.id));
+    } catch {
+      continue;
+    }
+    if (!tiles.length || tiles.length % BAND_BYTES !== 0) continue;
+    jobs.set(e.id, { id: e.id, tiles, exposure: Number(e.exposure) || 64, tries: Number(e.tries) || 0, state: 'queued', msg: '', updated: Date.now() });
+    queue.push(e.id);
+  }
+  if (queue.length) console.log(`restored ${queue.length} waiting print(s) from disk`);
+} catch (e) {
+  if (e.code !== 'ENOENT') console.error('queue restore failed:', e.message);
+}
+for (const name of fs.readdirSync(QUEUE_DIR)) {
+  const m = name.match(/^([0-9a-f]+)\.gbp$/);
+  if (m && !jobs.has(m[1])) fs.unlink(path.join(QUEUE_DIR, name), () => {}); // leftovers
+}
+
+const jobReady = () => queue.length > 0 && Date.now() >= holdUntil;
+
+function takeNext() {
+  const job = jobs.get(queue.shift());
+  job.state = 'printing';
+  job.msg = '';
+  job.updated = Date.now();
+  saveQueue();
+  return job;
+}
+
+function finishJob(job) {
+  job.state = 'done';
+  job.msg = '';
+  trouble = '';
+  job.updated = Date.now();
+  job.tiles = null;
+  fs.unlink(queueFile(job.id), () => {});
+  saveQueue();
+  console.log(`job ${job.id} done`);
+}
+
+// A failed print goes back to the front of the line, up to MAX_TRIES attempts.
+function failJob(job, msg) {
+  // A printer that is switched off or unplugged printed nothing, so that does not use up a try.
+  const missing = /^no answer from printer/i.test(msg);
+  if (!missing) job.tries += 1;
+  trouble = missing ? 'missing' : 'error';
+  job.updated = Date.now();
+  if (job.tries >= MAX_TRIES) {
+    job.state = 'error';
+    job.msg = msg;
+    job.tiles = null;
+    fs.unlink(queueFile(job.id), () => {});
+    console.log(`job ${job.id} gave up after ${job.tries} tries: ${msg}`);
+  } else {
+    job.state = 'queued';
+    job.msg = msg;
+    queue.unshift(job.id);
+    holdUntil = Date.now() + RETRY_WAIT_MS;
+    console.log(`job ${job.id} failed (try ${job.tries}/${MAX_TRIES}), back in line: ${msg}`);
+  }
+  saveQueue();
+}
+
+// Wake the ESP32's parked poll once the pause after a failure is over.
+setInterval(() => {
+  if (waiter && jobReady()) {
+    const w = waiter;
+    waiter = null;
+    w();
+  }
+}, 1000).unref();
+
+function handOut(res) {
+  const job = takeNext();
+  send(res, 200, job.tiles, { 'X-Job-Id': job.id, 'X-Exposure': String(job.exposure), 'X-Demo': DEMO && !printerAnswering ? '1' : '0' });
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, job] of jobs) {
+    if (job.state === 'printing' && now - job.updated > PRINT_TIMEOUT_MS) {
+      failJob(job, 'The printer never confirmed this print.');
+    } else if ((job.state === 'done' || job.state === 'error') && now - job.updated > KEEP_FINISHED_MS) {
+      jobs.delete(id);
+    }
+  }
+  for (const [ip, t] of lastSubmit) if (now - t > 60000) lastSubmit.delete(ip);
+  for (const [token, until] of zipTokens) if (now > until) zipTokens.delete(token);
+  for (const [ip, w] of wrongCodes) if (now > w.until) wrongCodes.delete(ip);
+}, 30000).unref();
+
+// ---- routes ----
+
+async function handle(req, res) {
+  const url = new URL(req.url, 'http://x');
+  const p = url.pathname;
+
+  if (req.method === 'GET' && (p === '/' || p === '/index.html')) {
+    return send(res, 200, fs.readFileSync(PAGE, 'utf8'), { 'Content-Type': 'text/html; charset=utf-8' });
+  }
+
+  // Device endpoints: LAN only. Anything arriving through the Cloudflare tunnel is refused.
+  if (p.startsWith('/device/')) {
+    if (req.headers['cf-connecting-ip'] || req.headers['cf-ray'] || !sameKey(url.searchParams.get('key'), DEVICE_KEY)) {
+      return send(res, 404, 'not found');
+    }
+    deviceLastSeen = Date.now();
+
+    if (req.method === 'GET' && p === '/device/next') {
+      // A job still marked printing means the ESP32 restarted mid-print.
+      for (const job of [...jobs.values()]) {
+        if (job.state === 'printing') failJob(job, 'The printer bridge restarted during this print.');
+      }
+      // The ESP32 says whether a printer answered it. With none attached, keep the photos here.
+      printerAnswering = url.searchParams.get('ready') !== '0';
+      // With the demo printer on, the job still goes to the ESP32, which pretends to print it.
+      if (!printerAnswering && !DEMO) {
+        trouble = 'missing';
+        const t = setTimeout(() => send(res, 204, ''), 5000);
+        req.on('close', () => clearTimeout(t));
+        return;
+      }
+      if (trouble === 'missing') trouble = '';
+      if (jobReady()) return handOut(res);
+      if (waiter) waiter(); // release an older parked poll
+      const timer = setTimeout(() => {
+        waiter = null;
+        send(res, 204, '');
+      }, LONG_POLL_MS);
+      waiter = () => {
+        clearTimeout(timer);
+        if (res.writableEnded || res.destroyed) return;
+        if (jobReady()) handOut(res);
+        else send(res, 204, '');
+      };
+      const mine = waiter;
+      req.on('close', () => {
+        clearTimeout(timer);
+        if (waiter === mine) waiter = null;
+      });
+      return;
+    }
+
+    if (req.method === 'POST' && p === '/device/done') {
+      const job = jobs.get(url.searchParams.get('id'));
+      if (job && job.state === 'printing') {
+        if (url.searchParams.get('ok') === '1') finishJob(job);
+        else failJob(job, url.searchParams.get('msg') || 'The printer reported a problem.');
+      }
+      return send(res, 200, { ok: true });
+    }
+    return send(res, 404, 'not found');
+  }
+
+  if (p.startsWith('/api/')) {
+    const ip = clientIp(req);
+    const now = Date.now();
+    let wrong = wrongCodes.get(ip);
+    if (wrong && now > wrong.until) wrong = undefined;
+    if (wrong && wrong.count >= WRONG_CODE_LIMIT) {
+      return send(res, 429, { error: 'Too many wrong codes. Try again in a few minutes.' });
+    }
+    if (!url.searchParams.get('k')) return send(res, 403, { error: 'Enter the code on the printer.' }); // no guess made
+    if (!guestKeyOk(url.searchParams.get('k'))) {
+      wrongCodes.set(ip, { count: (wrong ? wrong.count : 0) + 1, until: wrong ? wrong.until : now + WRONG_CODE_WINDOW_MS });
+      return send(res, 403, { error: 'That code is not right. Check the code on the printer.' });
+    }
+
+    if (req.method === 'GET' && p === '/api/info') {
+      return send(res, 200, { online: printerOnline(), demo: DEMO && (!deviceOnline() || !printerAnswering), trouble: deviceOnline() ? trouble : '', queued: queue.length, maxRows: MAX_ROWS });
+    }
+
+    if (req.method === 'POST' && p === '/api/print') {
+      const tiles = await readBody(req, MAX_ROWS * BYTES_PER_ROW);
+      if (!tiles.length || tiles.length % BAND_BYTES !== 0) return send(res, 400, { error: 'That image is not a size the printer accepts.' });
+      const r = enqueue(req, tiles, exposureFrom(url), url.searchParams.get('gallery') !== '0');
+      return send(res, r.code, r);
+    }
+
+    if (req.method === 'POST' && p === '/api/share') {
+      const img = await readBody(req, 25 * 1024 * 1024);
+      let tiles;
+      try {
+        tiles = await imageToTiles(img);
+      } catch (e) {
+        return send(res, e.code || 400, { error: e.code ? e.message : 'Could not read that image. Send a JPEG or PNG.' });
+      }
+      const r = enqueue(req, tiles, exposureFrom(url));
+      return send(res, r.code, r);
+    }
+
+    if (req.method === 'GET' && p === '/api/gallery') {
+      return send(res, 200, { photos: gallery.slice().reverse().map((g) => ({ id: g.id, rows: g.rows, t: g.t })) });
+    }
+
+    const gm = p.match(/^\/api\/gallery\/([0-9a-f]+)$/);
+    if (req.method === 'GET' && gm) {
+      const g = gallery.find((x) => x.id === gm[1]);
+      if (!g) return send(res, 404, { error: 'That photo is gone.' });
+      return send(res, 200, await fs.promises.readFile(galleryFile(g)), { 'Cache-Control': 'private, max-age=604800' });
+    }
+
+    // Name and phone number first; then they get a link to the zip of every photo.
+    if (req.method === 'POST' && p === '/api/signup') {
+      let body;
+      try {
+        body = JSON.parse((await readBody(req, 2000)).toString('utf8'));
+      } catch {
+        return send(res, 400, { error: 'That did not come through. Try again.' });
+      }
+      const name = String(body.name || '').replace(/[\x00-\x1f]/g, ' ').trim().slice(0, 60);
+      const phone = String(body.phone || '').replace(/[^0-9+]/g, '');
+      if (!name) return send(res, 400, { error: 'Add your name.' });
+      if (phone.replace(/\D/g, '').length < 7 || phone.length > 16) return send(res, 400, { error: 'That phone number does not look right.' });
+      const fresh = !fs.existsSync(GUESTS_FILE);
+      await fs.promises.appendFile(GUESTS_FILE, (fresh ? 'when,name,phone\n' : '') + [new Date().toISOString(), name, phone].map(csvCell).join(',') + '\n', { mode: 0o600 });
+      const token = crypto.randomBytes(12).toString('hex');
+      zipTokens.set(token, now + ZIP_TOKEN_MS);
+      console.log('photo download signup recorded');
+      return send(res, 200, { token, photos: gallery.length, file: `${ZIP_NAME}.zip` });
+    }
+
+    if (req.method === 'GET' && p === '/api/zip') {
+      if (!((zipTokens.get(url.searchParams.get('t')) || 0) > now)) return send(res, 403, { error: 'Add your name and number first.' });
+      if (!gallery.length) return send(res, 404, { error: 'No photos yet.' });
+      return send(res, 200, await galleryZip(), { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${ZIP_NAME}.zip"` });
+    }
+
+    const rm = p.match(/^\/api\/reprint\/([0-9a-f]+)$/);
+    if (req.method === 'POST' && rm) {
+      const g = gallery.find((x) => x.id === rm[1]);
+      if (!g) return send(res, 404, { error: 'That photo is gone.' });
+      const r = enqueue(req, await fs.promises.readFile(galleryFile(g)), exposureFrom(url), false);
+      return send(res, r.code, r);
+    }
+
+    const m = p.match(/^\/api\/job\/([0-9a-f]+)$/);
+    if (req.method === 'GET' && m) {
+      const job = jobs.get(m[1]);
+      if (!job) return send(res, 404, { error: 'That print is no longer tracked.' });
+      const ahead = queue.indexOf(job.id);
+      return send(res, 200, { state: job.state, msg: job.msg, tries: job.tries, trouble: deviceOnline() ? trouble : '', position: ahead + 1, online: printerOnline() });
+    }
+  }
+
+  send(res, 404, 'not found');
+}
+
+const server = http.createServer((req, res) => {
+  handle(req, res).catch((e) => {
+    if (res.headersSent) return res.destroy();
+    if (e.code === 413) send(res, 413, { error: 'That image is too large.' });
+    else {
+      console.error(e);
+      send(res, 500, { error: 'Something went wrong on the relay.' });
+    }
+  });
+});
+
+if (require.main === module) {
+  server.listen(PORT, HOST, () => console.log(`Game Boy Printer relay listening on ${HOST}:${PORT}`));
+}
+
+module.exports = { server, greyToTiles };

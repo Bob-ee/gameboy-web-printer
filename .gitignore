@@ -1,0 +1,17 @@
+.venv/
+.pio/
+.pio-core/
+node_modules/
+firmware/src/secrets.h
+server/.env
+server/gallery/
+reference/*.zip
+server/queue/
+server/guests.csv
+
+# QR codes embed the guest code; regenerate locally instead of publishing them
+partyprint-qr.*
+# Third-party reference models (large, and not ours to redistribute)
+reference/gbc-scan/
+reference/gbc-case-stls/
+.DS_Store

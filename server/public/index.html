@@ -1,0 +1,1232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#d8d5cc">
+<title>Party Print</title>
+<style>
+  :root {
+    --paper: #f4f1e6; --ink: #1f2a1a; --lcd: #c4cfa1; --lcd-dark: #4d533c;
+    --shell: #d8d5cc; --accent: #8b1d4f; --muted: #5f6354;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  html, body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }   /* nothing may widen the page and push it off-centre */
+  body {
+    margin: 0; background: var(--shell); color: var(--ink);
+    font: 16px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    padding: 16px 16px calc(28px + env(safe-area-inset-bottom));
+  }
+  main { max-width: 420px; margin: 0 auto; min-width: 0; }
+  .hide { display: none !important; }
+
+  /* ---- home: animated title ---- */
+  header { text-align: center; padding-top: 6px; }
+  .title { margin: 0; font-size: min(38px, 10.4vw); font-weight: 900; line-height: 1.1; white-space: nowrap; }
+  .title span {
+    display: inline-block; color: var(--c); text-shadow: 2px 2px 0 var(--ink);
+    animation: hop 1.8s ease-in-out infinite; animation-delay: calc(var(--i) * 90ms);
+  }
+  .title .gap { width: .45em; }
+  @keyframes hop {
+    0%, 55%, 100% { transform: translateY(0) rotate(0); }
+    25% { transform: translateY(-10px) rotate(-7deg); }
+    40% { transform: translateY(2px) rotate(3deg); }
+  }
+  .printer { width: 132px; margin: 12px auto 0; }
+  .printer .slot { height: 12px; background: var(--lcd-dark); border-radius: 6px; position: relative; z-index: 1; }
+  .printer .feed { width: 92px; height: 44px; margin: -5px auto 0; overflow: hidden; }
+  .printer .strip {
+    height: 44px; background: var(--paper); box-shadow: inset 0 0 0 1px #0001;
+    font-weight: 900; font-size: 18px; line-height: 44px; letter-spacing: .1em; text-indent: .1em; text-align: center;
+    animation: feed 5s steps(14) infinite;
+  }
+  @keyframes feed {
+    0% { transform: translateY(-100%); }
+    45%, 82% { transform: translateY(0); }
+    100% { transform: translateY(-100%); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .title span, .printer .strip { animation: none; }
+  }
+
+  .sub { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #999; margin-right: 6px; }
+  .dot.on { background: #2e8b3d; } .dot.off { background: #b3261e; }
+  #tagline { text-align: center; font-size: 15px; margin: 18px 0 0; }
+
+  /* ---- buttons ---- */
+  .row { display: flex; gap: 10px; margin-top: 14px; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  button, .filebtn {
+    font: inherit; font-weight: 700; border: 0; border-radius: 10px; padding: 14px 10px;
+    background: var(--lcd-dark); color: #fff; text-align: center; cursor: pointer; display: block;
+  }
+  button.secondary, .filebtn.secondary { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 2px var(--lcd-dark); }
+  button.go { background: var(--accent); font-size: 18px; padding: 16px; }
+  button:disabled { opacity: .45; }
+  /* The real file input is stretched invisibly over its button and clipped to it. On iPhones a tiny
+     "hidden" file input still lays out its "Choose File" text, which made the page wider than the screen. */
+  .filebtn { position: relative; overflow: hidden; }
+  input[type=file] { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0; font-size: 0; cursor: pointer; }
+
+  .note { margin-top: 14px; padding: 12px; border-radius: 10px; background: var(--lcd); font-size: 14px; }
+  .note.err { background: #f3c7c2; }
+
+  /* ---- code entry ---- */
+  #codeform { background: var(--paper); border-radius: 10px; padding: 18px; margin-top: 18px; }
+  #codeform label { display: block; font-weight: 700; margin-bottom: 4px; }
+  #codeform small { display: block; color: var(--muted); margin-bottom: 10px; }
+  #codeform input {
+    width: 100%; font: inherit; font-size: 22px; letter-spacing: .15em; text-align: center; text-transform: uppercase;
+    padding: 12px; border: 2px solid var(--lcd-dark); border-radius: 10px; margin-bottom: 12px; background: #fff; color: var(--ink);
+  }
+  #codeform button { width: 100%; }
+  #codeerr { color: #b3261e; font-size: 13px; min-height: 18px; margin: 0 0 8px; }
+
+  /* ---- gallery ---- */
+  #gallery h2 { font-size: 13px; letter-spacing: .12em; color: var(--muted); margin: 26px 0 10px; }
+  #nobody { color: var(--muted); font-size: 14px; text-align: center; padding: 18px 0; }
+  #grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  #grid button {
+    min-width: 0; width: 100%; padding: 6px 6px 14px; background: var(--paper); border-radius: 3px; box-shadow: 0 1px 0 #0002, 0 4px 10px #0002;
+  }
+  #grid button:nth-child(odd) { transform: rotate(-1.2deg); }
+  #grid button:nth-child(even) { transform: rotate(1deg); }
+  #grid canvas { width: 100%; height: auto; display: block; image-rendering: pixelated; transition: opacity .5s; }
+  #grid button.new { animation: pop .6s ease-out; }
+  @keyframes pop { 0% { scale: .3; opacity: 0; } 70% { scale: 1.08; } 100% { scale: 1; opacity: 1; } }
+
+  #viewer {
+    position: fixed; inset: 0; background: #1f2a1aee; overflow: auto; z-index: 10; text-align: center;
+    padding: 24px 0 calc(24px + env(safe-area-inset-bottom));
+  }
+  #viewer canvas {
+    width: min(320px, 86vw); height: auto; image-rendering: pixelated; background: var(--paper);
+    border: 12px solid var(--paper); border-bottom-width: 28px; box-sizing: content-box;
+  }
+  #viewer p { color: #fff; font-size: 13px; margin: 14px 0 0; }
+  #viewer button { display: inline-block; margin: 0 4px 8px; font: inherit; font-size: 16px; font-weight: 700; padding: 12px 20px; border: 0; border-radius: 999px; background: #ffd23f; color: #1f2a1a; }
+  #viewer button.alt { background: #fff; }
+  #viewer button:disabled { opacity: .5; }
+
+  footer { margin-top: 34px; padding-top: 14px; border-top: 2px dashed #0002; text-align: center; font-size: 12px; color: var(--muted); }
+  footer a { color: var(--ink); font-weight: 700; }
+  footer span { display: block; margin-top: 4px; }
+
+  #signup { position: fixed; inset: 0; background: #1f2a1aee; z-index: 11; overflow: auto; padding: 24px 16px; }
+  #signform { max-width: 420px; margin: 6vh auto 0; background: var(--paper); border-radius: 12px; padding: 18px; }
+  #signform h2 { margin: 0 0 6px; font-size: 18px; }
+  #signform p { font-size: 13px; color: var(--muted); margin: 0 0 12px; }
+  #signform label { display: block; font-weight: 700; font-size: 13px; margin-bottom: 4px; }
+  #signform input { width: 100%; font: inherit; font-size: 16px; padding: 11px; border: 2px solid var(--lcd-dark); border-radius: 10px; margin-bottom: 12px; background: #fff; color: var(--ink); }
+  #signerr { color: #b3261e !important; min-height: 18px; }
+
+  /* ---- editor: everything on one screen, no scrolling ---- */
+  body.editing { padding: 0; overflow: hidden; }
+  #editor {
+    height: 100vh; height: 100dvh; display: flex; flex-direction: column; gap: 8px;
+    padding: calc(8px + env(safe-area-inset-top)) 12px calc(8px + env(safe-area-inset-bottom));
+  }
+  .bar { display: flex; align-items: center; gap: 10px; flex: none; }
+  .bar button { padding: 10px 14px; }
+  .bar h2 { font-size: 15px; margin: 0; flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar button.go { font-size: 16px; padding: 10px 20px; }
+  #stage {
+    flex: 1 1 0; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center;
+    background: var(--paper); border-radius: 6px; box-shadow: 0 2px 0 #0002, 0 6px 16px #0002; overflow: hidden;
+  }
+  #stage canvas { display: block; image-rendering: pixelated; touch-action: none; box-shadow: 0 0 0 1px #0002; }
+  #editstatus { position: absolute; left: 10px; right: 10px; bottom: 10px; margin: 0; }
+  #tray { flex: none; }
+  .hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+  .panel, #itembar { height: 116px; overflow: hidden; background: var(--paper); border-radius: 10px; padding: 8px 10px; }
+  #itembar { background: var(--lcd); }
+  #itembar .row { margin-top: 8px; }
+  #itembar button { padding: 9px 4px; font-size: 13px; }
+  label.ctl { display: flex; align-items: center; gap: 10px; font-size: 13px; height: 32px; }
+  label.ctl span { width: 78px; flex: none; }
+  label.ctl input[type=range] { flex: 1 1 0; width: 0; min-width: 0; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chips button { flex: none; white-space: nowrap; padding: 9px 12px; font-size: 13px; background: #fff; color: var(--ink); box-shadow: inset 0 0 0 2px var(--lcd-dark); }
+  .chips button.on { background: var(--accent); color: #fff; box-shadow: none; }
+  .chips.big { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, 46px); grid-auto-columns: 46px; gap: 6px; padding: 2px 0; }
+  .chips.big button { padding: 0; width: 46px; height: 46px; font-size: 26px; line-height: 46px; background: var(--lcd); box-shadow: none; font-family: system-ui, sans-serif; }
+  .chips.big canvas { width: 40px; height: 40px; display: block; margin: 3px; }
+  .tabs { display: flex; gap: 5px; margin-top: 8px; }
+  .tabs button { flex: 1 1 0; min-width: 0; padding: 11px 0; font-size: 12px; background: #fff; color: var(--ink); box-shadow: inset 0 0 0 2px var(--lcd-dark); }
+  .tabs button.on { background: var(--lcd-dark); color: #fff; }
+  #textrow { display: flex; gap: 8px; margin-bottom: 8px; }
+  #textin { flex: 1 1 0; min-width: 0; font: inherit; font-size: 16px; padding: 8px 10px; border: 2px solid var(--lcd-dark); border-radius: 10px; background: #fff; color: var(--ink); }
+  #textrow button { padding: 8px 16px; }
+</style>
+</head>
+<body>
+<main>
+
+  <!-- ================= HOME ================= -->
+  <section id="home">
+    <header>
+      <h1 class="title" aria-label="Party Print">
+        <span style="--i:0;--c:#8b1d4f">P</span><span style="--i:1;--c:#2f6f8f">A</span><span style="--i:2;--c:#b97a00">R</span><span style="--i:3;--c:#6a3fa0">T</span><span style="--i:4;--c:#3d7a3a">Y</span><span class="gap"></span><span style="--i:5;--c:#2f6f8f">P</span><span style="--i:6;--c:#b97a00">R</span><span style="--i:7;--c:#6a3fa0">I</span><span style="--i:8;--c:#3d7a3a">N</span><span style="--i:9;--c:#8b1d4f">T</span>
+      </h1>
+      <div class="printer" aria-hidden="true">
+        <div class="slot"></div>
+        <div class="feed"><div class="strip">:-)</div></div>
+      </div>
+      <p class="sub"><span id="dot" class="dot"></span><span id="online">Checking printer…</span></p>
+    </header>
+
+    <form id="codeform" class="hide">
+      <label for="code">Enter the code on the printer</label>
+      <small>No code, no party.</small>
+      <input id="code" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="32">
+      <p id="codeerr"></p>
+      <button type="submit">Let me in</button>
+    </form>
+
+    <div id="app">
+      <p id="tagline">Take or choose a photo.<br>It prints in four shades of grey.</p>
+      <div class="row">
+        <label class="filebtn">Take photo<input id="cam" type="file" accept="image/*" capture="environment"></label>
+        <label class="filebtn secondary">Choose photo<input id="pick" type="file" accept="image/*"></label>
+      </div>
+
+      <div id="status" class="note hide" role="status" aria-live="polite"></div>
+
+      <section id="gallery">
+        <h2 id="galhead">MASTERPIECES</h2>
+        <p id="nobody" class="hide">Nothing yet. Somebody has to go first.</p>
+        <div id="grid"></div>
+        <button id="getall" class="secondary hide" type="button" style="width:100%;margin-top:22px">Download every photo (zip)</button>
+      </section>
+    </div>
+
+    <footer>
+      <a href="https://uhdetroit.com" target="_blank" rel="noopener">uhdetroit.com</a>
+      <span>Built by <a href="https://github.com/Bob-ee" target="_blank" rel="noopener">Bobby Whiteley</a></span>
+    </footer>
+  </section>
+
+  <!-- ================= EDITOR ================= -->
+  <section id="editor" class="hide">
+    <div class="bar">
+      <button id="back" class="secondary" type="button" aria-label="Back">&larr;</button>
+      <h2>Fix it in post</h2>
+      <button id="print" class="go" type="button">PRINT</button>
+    </div>
+
+    <div id="stage">
+      <canvas id="preview" width="160" height="144"></canvas>
+      <div id="editstatus" class="note hide" role="status" aria-live="polite"></div>
+    </div>
+
+    <div id="tray">
+      <div id="itembar" class="hide">
+        <label class="ctl"><span>Size</span><input id="isize" type="range" min="8" max="170" value="40"></label>
+        <label class="ctl"><span>Tilt</span><input id="irot" type="range" min="-180" max="180" value="0"></label>
+        <div class="row">
+          <button id="iflip" class="secondary" type="button">Swap colours</button>
+          <button id="idel" class="secondary" type="button">Remove</button>
+          <button id="idone" type="button">Done</button>
+        </div>
+      </div>
+
+      <div id="panels">
+        <div class="panel" data-panel="crop">
+          <div class="chips" data-for="shape"></div>
+          <label class="ctl"><span>Zoom</span><input id="zoom" type="range" min="100" max="400" value="100"></label>
+          <p class="hint">Drag the photo to move it. Pinch to zoom.</p>
+        </div>
+        <div class="panel hide" data-panel="look">
+          <div class="chips" data-for="dither"></div>
+          <label class="ctl"><span>Brightness</span><input id="bright" type="range" min="-80" max="80" value="0"></label>
+          <label class="ctl"><span>Contrast</span><input id="contrast" type="range" min="-50" max="100" value="15"></label>
+        </div>
+        <div class="panel hide" data-panel="frame"><div class="chips" id="frames" style="flex-wrap: wrap; overflow-y: auto; max-height: 100px;"></div></div>
+        <div class="panel hide" data-panel="props"><div class="chips big" id="props"></div></div>
+        <div class="panel hide" data-panel="text">
+          <div id="textrow"><input id="textin" type="text" maxlength="30" placeholder="Say something" autocomplete="off"><button id="textadd" type="button">Add</button></div>
+          <div class="chips" id="phrases"></div>
+        </div>
+        <div class="panel hide" data-panel="size">
+          <div class="chips" data-for="strips"></div>
+          <label class="ctl"><span>Darkness</span><input id="exposure" type="range" min="20" max="110" value="64"></label>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button type="button" data-tab="crop" class="on">Crop</button>
+        <button type="button" data-tab="look">Look</button>
+        <button type="button" data-tab="frame">Frame</button>
+        <button type="button" data-tab="props">Props</button>
+        <button type="button" data-tab="text">Text</button>
+        <button type="button" data-tab="size">Size</button>
+      </div>
+    </div>
+
+    <!-- state holders; the chips above drive these -->
+    <select id="shape" class="hide"><option value="orig">As taken</option><option value="square">Square</option><option value="gb">Game Boy</option><option value="rot">Rotate ↻</option></select>
+    <select id="dither" class="hide"><option value="fs">Smooth</option><option value="bayer">Game Boy Camera</option><option value="none">Flat</option><option value="neg">Negative</option></select>
+    <select id="strips" class="hide"><option value="1">Normal</option><option value="2">2 wide</option><option value="3">3 wide</option><option value="4">Poster (4)</option></select>
+    <input id="negative" type="checkbox" class="hide">
+    <button id="rotate" class="hide" type="button"></button>
+  </section>
+</main>
+
+<div id="viewer" class="hide"><canvas id="full" width="160" height="144"></canvas><p><button id="save" class="alt" type="button">Save photo</button><button id="reprint" type="button">Print it again</button></p><p id="reprintNote"></p><p>Tap anywhere to close</p></div>
+
+<div id="signup" class="hide">
+  <form id="signform">
+    <h2>Take the whole party home</h2>
+    <p>Enter your name and number to download every photo in one zip.</p>
+    <label for="sname">Name</label>
+    <input id="sname" type="text" autocomplete="name" maxlength="60" required>
+    <label for="sphone">Phone number</label>
+    <input id="sphone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" required>
+    <p id="signerr"></p>
+    <div class="row"><button id="signcancel" class="secondary" type="button">Never mind</button><button type="submit">Get the photos</button></div>
+  </form>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var W = 160, ROW_BYTES = 40;
+  var STORE = 'gbprint-code';
+  var key = new URLSearchParams(location.search).get('k') || '';
+  try { if (!key) key = localStorage.getItem(STORE) || ''; } catch (e) {}
+
+  var $ = function (id) { return document.getElementById(id); };
+  var preview = $('preview'), pctx = preview.getContext('2d');
+  var source = null;      // the chosen photo, as a canvas
+  var maxRows = 1152;
+  var strips = [];        // one Uint8Array of shades (0..3) per strip
+  var stripRows = 0;
+  var busy = false;
+  var demo = false;
+
+  var BAYER = [[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]];
+  var TONES = [[0xf4,0xf1,0xe6],[0xa8,0xa8,0x98],[0x60,0x62,0x58],[0x1f,0x2a,0x1a]];
+
+  var PRINTING = [
+    'Printing… that noise is normal. Probably.',
+    'Printing… 1998 is going as fast as it can.',
+    'Printing… the tiny heater is doing its best.',
+    'Printing… no refunds.'
+  ];
+  var DONE = [
+    'Done! Go tear it off like a receipt for your face.',
+    'Done! It is on the printer. Museum quality, basically.',
+    'Done! Go grab it before someone else does.'
+  ];
+  function pick(list) { return list[Math.floor(Math.random() * list.length)]; }
+
+  function api(path) { return path + (path.indexOf('?') < 0 ? '?' : '&') + 'k=' + encodeURIComponent(key); }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  function note(el, text, isError) {
+    el.textContent = text;
+    el.classList.toggle('err', !!isError);
+    el.classList.toggle('hide', !text);
+  }
+  function say(text, isError) { note($('status'), text, isError); }
+  function sayEdit(text, isError) { note($('editstatus'), text, isError); }
+
+  // ---------- screens ----------
+
+  // Which screen is up is tracked here, not read from the address bar, so it keeps working even when
+  // the browser is being odd about navigation (after a download, or coming back to a cached page).
+  var editing = false;
+  function show() {
+    if (!source) editing = false;
+    if (!editing && location.hash === '#edit' && !(history.state && history.state.edit)) {
+      try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    }
+    $('home').classList.toggle('hide', editing);
+    $('editor').classList.toggle('hide', !editing);
+    document.body.classList.toggle('editing', editing);
+    window.scrollTo(0, 0);
+    if (editing) fitPreview();
+    if (!editing) galleryTick();
+  }
+  window.addEventListener('popstate', function () { editing = !!(history.state && history.state.edit); show(); });   // phone's back button
+  // A page brought back from the browser's cache (after viewing a download, say) starts over clean.
+  window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
+
+  function openEditor() {
+    if (!editing) {
+      editing = true;
+      try { history.pushState({ edit: 1 }, '', location.pathname + location.search + '#edit'); } catch (e) {}
+    }
+    show();
+  }
+
+  function goHome() {
+    var wasPushed = editing && history.state && history.state.edit;
+    editing = false;
+    show();
+    if (wasPushed) history.back();
+  }
+
+  // ---------- status + code ----------
+
+  function refreshInfo() {
+    fetch(api('/api/info')).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); })
+      .then(function (x) {
+        if (x.status === 403) { lock(key ? x.j.error : ''); return; }
+        if (!x.ok) { $('dot').className = 'dot off'; $('online').textContent = x.j.error || 'Not available'; return; }
+        unlock();
+        maxRows = x.j.maxRows || maxRows;
+        demo = !!x.j.demo;
+        var inLine = x.j.queued ? ' ' + x.j.queued + ' photo' + (x.j.queued > 1 ? 's' : '') + ' safe in line.' : '';
+        $('dot').className = 'dot ' + (x.j.online && !x.j.trouble ? 'on' : 'off');
+        $('online').textContent = demo
+          ? 'Demo printer (nothing prints for real)'
+          : x.j.trouble === 'missing' ? 'Printer is switched off or unplugged.' + inLine
+          : x.j.trouble === 'error' ? 'Printer needs attention (paper? batteries?).' + inLine
+          : x.j.online
+          ? (x.j.queued ? 'Printer ready, ' + x.j.queued + ' in line' : 'Printer ready')
+          : 'Printer is offline right now';
+      })
+      .catch(function () { $('dot').className = 'dot off'; $('online').textContent = 'Cannot reach the printer service'; });
+  }
+
+  function lock(message) {
+    $('app').classList.add('hide');
+    $('codeform').classList.remove('hide');
+    $('codeerr').textContent = message || '';
+    $('dot').className = 'dot';
+    $('online').textContent = 'Locked';
+  }
+
+  function unlock() {
+    var wasLocked = $('app').classList.contains('hide');
+    $('codeform').classList.add('hide');
+    $('app').classList.remove('hide');
+    try { localStorage.setItem(STORE, key); } catch (e) {}
+    if (wasLocked || known === null) galleryTick();
+  }
+
+  $('codeform').addEventListener('submit', function (e) {
+    e.preventDefault();
+    key = $('code').value.trim().toUpperCase();
+    if (key) refreshInfo();
+  });
+
+  // ---------- choosing + editing a photo ----------
+
+  function loadFile(file) {
+    if (!file) return;
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      // Work from a copy no wider than we will ever need.
+      var scale = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+      var c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      source = c;
+      $('strips').value = '1'; $('shape').value = 'orig'; $('zoom').value = '100'; $('negative').checked = false;
+      panX = panY = 0.5; items = []; sel = -1; setFrame('none'); showItemBar(); syncChips();
+      sayEdit('');
+      render();
+      openEditor();
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); say('That file would not open as a photo. Try another one.', true); };
+    img.src = url;
+  }
+
+  function rotate() {
+    if (!source) return;
+    var c = document.createElement('canvas');
+    c.width = source.height; c.height = source.width;
+    var x = c.getContext('2d');
+    x.translate(c.width, 0); x.rotate(Math.PI / 2);
+    x.drawImage(source, 0, 0);
+    source = c;
+    render();
+  }
+
+  // ---------- frames, props and text: drawn crisp on top of the dithered photo ----------
+
+  var panX = 0.5, panY = 0.5;   // which part of the photo shows when it is cropped
+  var items = [];               // props and text: { kind, text, x, y (0..1), size (px at 160 wide), rot, inv }
+  var sel = -1;                 // selected item
+  var frame = 'none';
+  var geom = null;              // last render: sizes used for dragging
+  var BLACK = '#000', WHITE = '#fff', DARK = '#606060', LIGHT = '#a8a8a8';
+  var BOLD = '"Arial Black", "Helvetica Neue", Arial, sans-serif';
+
+  var FRAMES = [['none', 'None'], ['polaroid', 'Instant'], ['film', 'Film'], ['party', 'Confetti'], ['hearts', 'Hearts'],
+                ['gb', 'Game Boy'], ['wanted', 'Wanted'], ['news', 'Breaking news'], ['vip', 'VIP pass']];
+  var EMOJI = ['🎉', '🔥', '💀', '👽', '👻', '🍕', '🍺', '🪩', '💯', '❤️', '⭐', '💩'];
+
+  // Face props, drawn by hand in the printer's four shades. Each fits a box about 100 wide, centred on 0,0.
+  function ink(c, fill) {   // dark shape with a white edge so it shows up on anything
+    c.lineJoin = 'round'; c.lineWidth = 5; c.strokeStyle = WHITE; c.stroke(); c.fillStyle = fill || BLACK; c.fill();
+  }
+  function pale(c, fill, lw) {   // light shape with a black edge
+    c.lineJoin = 'round'; c.fillStyle = fill || WHITE; c.fill(); c.lineWidth = lw || 4; c.strokeStyle = BLACK; c.stroke();
+  }
+  function ell(c, x, y, rx, ry) { c.beginPath(); c.ellipse(x, y, rx, ry || rx, 0, 0, 7); }
+  function poly(c, pts) { c.beginPath(); c.moveTo(pts[0], pts[1]); for (var i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.closePath(); }
+  function both(c, fn) { fn(); c.save(); c.scale(-1, 1); fn(); c.restore(); }
+  function dot(c, x, y, r, color) { ell(c, x, y, r); c.fillStyle = color; c.fill(); }
+  function star4(c, x, y, r) { poly(c, [x, y - r, x + r * 0.22, y - r * 0.22, x + r, y, x + r * 0.22, y + r * 0.22, x, y + r, x - r * 0.22, y + r * 0.22, x - r, y, x - r * 0.22, y - r * 0.22]); pale(c, WHITE, 3); }
+
+  var ART = {
+    shades: function (c) {
+      poly(c, [-48,-14, 48,-14, 48,-6, 44,-6, 44,2, 40,2, 40,10, 12,10, 12,2, 8,2, 8,-6, -4,-6, -4,2, -8,2, -8,10, -36,10, -36,2, -40,2, -40,-6, -48,-6]); ink(c);
+      c.fillStyle = WHITE; c.fillRect(-34, -9, 8, 4); c.fillRect(-28, -5, 8, 4); c.fillRect(14, -9, 8, 4); c.fillRect(20, -5, 8, 4);
+    },
+    specs: function (c) {
+      c.lineCap = 'round';
+      [[WHITE, 11], [BLACK, 6]].forEach(function (k) {
+        c.strokeStyle = k[0]; c.lineWidth = k[1];
+        ell(c, -24, 0, 18); c.stroke(); ell(c, 24, 0, 18); c.stroke();
+        c.beginPath(); c.moveTo(-7, -3); c.quadraticCurveTo(0, -8, 7, -3); c.moveTo(-42, -3); c.lineTo(-50, -8); c.moveTo(42, -3); c.lineTo(50, -8); c.stroke();
+      });
+    },
+    hearteyes: function (c) {
+      both(c, function () { c.beginPath(); c.fillStyle = WHITE; heart(c, -24, 0, 21); c.fillStyle = BLACK; heart(c, -24, 0, 17); dot(c, -31, -6, 3.5, WHITE); });
+    },
+    googly: function (c) {
+      ell(c, -23, 0, 20); pale(c); ell(c, 23, 0, 20); pale(c); dot(c, -17, 7, 9, BLACK); dot(c, 18, -7, 9, BLACK); dot(c, -20, 4, 3, WHITE); dot(c, 15, -10, 3, WHITE);
+    },
+    brows: function (c) { both(c, function () { poly(c, [-46,-12, -8,4, -10,14, -48,0]); ink(c); }); },
+    eyepatch: function (c) {
+      c.lineCap = 'round';
+      [[WHITE, 9], [BLACK, 5]].forEach(function (k) { c.strokeStyle = k[0]; c.lineWidth = k[1]; c.beginPath(); c.moveTo(-50, -20); c.lineTo(50, -2); c.stroke(); });
+      c.beginPath(); c.moveTo(-40, -16); c.lineTo(2, -9); c.bezierCurveTo(4, 14, -10, 26, -20, 26); c.bezierCurveTo(-32, 26, -42, 10, -40, -16); c.closePath(); ink(c);
+    },
+    stache: function (c) {
+      c.beginPath(); c.moveTo(0, -6);
+      c.bezierCurveTo(-12, -18, -34, -10, -40, 2); c.bezierCurveTo(-44, 8, -50, 4, -50, -4); c.bezierCurveTo(-52, 12, -38, 18, -26, 12); c.bezierCurveTo(-16, 8, -8, 6, 0, 8);
+      c.bezierCurveTo(8, 6, 16, 8, 26, 12); c.bezierCurveTo(38, 18, 52, 12, 50, -4); c.bezierCurveTo(50, 4, 44, 8, 40, 2); c.bezierCurveTo(34, -10, 12, -18, 0, -6);
+      c.closePath(); ink(c);
+    },
+    beard: function (c) {
+      c.beginPath(); c.moveTo(-42, -24); c.bezierCurveTo(-46, 30, -20, 48, 0, 48); c.bezierCurveTo(20, 48, 46, 30, 42, -24);
+      c.bezierCurveTo(34, 4, 16, 6, 0, 6); c.bezierCurveTo(-16, 6, -34, 4, -42, -24); c.closePath(); pale(c, DARK);
+      c.strokeStyle = BLACK; c.lineWidth = 2;
+      for (var i = -3; i <= 3; i++) { c.beginPath(); c.moveTo(i * 9, 16); c.lineTo(i * 8, 38 - Math.abs(i) * 4); c.stroke(); }
+    },
+    lips: function (c) {
+      c.beginPath(); c.moveTo(-36, 0); c.bezierCurveTo(-20, -16, -8, -18, 0, -10); c.bezierCurveTo(8, -18, 20, -16, 36, 0); c.bezierCurveTo(16, 22, -16, 22, -36, 0); c.closePath(); ink(c);
+      c.strokeStyle = WHITE; c.lineWidth = 2.5; c.beginPath(); c.moveTo(-26, 1); c.quadraticCurveTo(0, 8, 26, 1); c.stroke();
+    },
+    nose: function (c) { ell(c, 0, 0, 24); pale(c, DARK, 5); ell(c, -8, -9, 7, 4.5); c.fillStyle = WHITE; c.fill(); },
+    dog: function (c) {
+      both(c, function () { c.beginPath(); c.moveTo(-24, -44); c.bezierCurveTo(-56, -50, -56, -2, -40, 4); c.bezierCurveTo(-30, -6, -22, -26, -24, -44); c.closePath(); pale(c, DARK); });
+      c.beginPath(); c.moveTo(-9, 26); c.lineTo(9, 26); c.bezierCurveTo(11, 50, -11, 50, -9, 26); c.closePath(); pale(c, LIGHT, 3);
+      c.beginPath(); c.moveTo(0, 28); c.lineTo(0, 40); c.lineWidth = 2; c.stroke();
+      ell(c, 0, 14, 15, 11); ink(c); ell(c, -5, 10, 5, 3); c.fillStyle = WHITE; c.fill();
+    },
+    cat: function (c) {
+      both(c, function () { poly(c, [-46,-8, -38,-46, -12,-24]); ink(c); poly(c, [-39,-16, -35,-36, -22,-25]); c.fillStyle = LIGHT; c.fill(); });
+      c.lineCap = 'round';
+      [[WHITE, 6], [BLACK, 2.5]].forEach(function (k) {
+        c.strokeStyle = k[0]; c.lineWidth = k[1];
+        both(c, function () { c.beginPath(); c.moveTo(-14, 16); c.lineTo(-48, 8); c.moveTo(-14, 19); c.lineTo(-48, 20); c.moveTo(-14, 22); c.lineTo(-46, 32); c.stroke(); });
+      });
+      poly(c, [-8,9, 8,9, 0,19]); ink(c);
+    },
+    bunny: function (c) {
+      both(c, function () { c.save(); c.translate(-18, -2); c.rotate(-0.16); ell(c, 0, 0, 12, 44); pale(c); ell(c, 0, 4, 5, 30); c.fillStyle = LIGHT; c.fill(); c.restore(); });
+    },
+    horns: function (c) {
+      both(c, function () { c.beginPath(); c.moveTo(-40, 14); c.bezierCurveTo(-56, -10, -46, -34, -28, -46); c.bezierCurveTo(-32, -24, -22, -6, -14, 10); c.closePath(); ink(c); });
+    },
+    halo: function (c) {
+      ell(c, 0, 0, 40, 12); c.strokeStyle = BLACK; c.lineWidth = 13; c.stroke(); c.strokeStyle = WHITE; c.lineWidth = 7; c.stroke();
+    },
+    flowers: function (c) {
+      for (var i = -2; i <= 2; i++) {
+        var x = i * 21, y = Math.abs(i) * 5 - 6;
+        for (var k = 0; k < 5; k++) { ell(c, x + Math.cos(k * 1.257) * 7.5, y + Math.sin(k * 1.257) * 7.5, 6); pale(c, WHITE, 2.5); }
+        dot(c, x, y, 4.5, i % 2 ? DARK : BLACK);
+      }
+    },
+    crown: function (c) {
+      poly(c, [-40,30, -46,-20, -22,4, 0,-34, 22,4, 46,-20, 40,30]); pale(c);
+      c.beginPath(); c.rect(-40, 16, 80, 14); pale(c, LIGHT);
+      dot(c, -46, -22, 5.5, BLACK); dot(c, 0, -36, 5.5, BLACK); dot(c, 46, -22, 5.5, BLACK); dot(c, 0, 23, 4, BLACK); dot(c, -22, 23, 3, DARK); dot(c, 22, 23, 3, DARK);
+    },
+    partyhat: function (c) {
+      function hw(y) { return 32 * (y + 48) / 88; }
+      poly(c, [0,-48, 32,40, -32,40]); pale(c);
+      [[-22, -8, DARK], [8, 22, BLACK]].forEach(function (b) { poly(c, [-hw(b[0]), b[0], hw(b[0]), b[0], hw(b[1]), b[1], -hw(b[1]), b[1]]); c.fillStyle = b[2]; c.fill(); });
+      poly(c, [0,-48, 32,40, -32,40]); c.lineWidth = 4; c.strokeStyle = BLACK; c.stroke();
+      ell(c, 0, -46, 8); pale(c, LIGHT, 3);
+    },
+    tophat: function (c) {
+      c.beginPath(); c.rect(-27, -46, 54, 66); ink(c); c.fillStyle = LIGHT; c.fillRect(-27, 4, 54, 11);
+      c.beginPath(); c.rect(-47, 18, 94, 12); ink(c);
+    },
+    cowboy: function (c) {
+      ell(c, 0, 20, 50, 13); pale(c, LIGHT);
+      c.beginPath(); c.moveTo(-27, 18); c.bezierCurveTo(-32, -32, -10, -38, 0, -24); c.bezierCurveTo(10, -38, 32, -32, 27, 18); c.closePath(); pale(c, LIGHT);
+      c.fillStyle = BLACK; c.fillRect(-27, 6, 54, 8);
+    },
+    bowtie: function (c) {
+      both(c, function () { poly(c, [-3,0, -46,-22, -46,22]); ink(c); });
+      c.beginPath(); c.rect(-8, -10, 16, 20); ink(c);
+    },
+    bubble: function (c) {
+      function parts() { return [function () { poly(c, [-22,14, -38,44, -2,20]); }, function () { ell(c, 0, -8, 48, 30); }]; }
+      c.lineJoin = 'round'; c.lineWidth = 8; c.strokeStyle = BLACK; parts().forEach(function (f) { f(); c.stroke(); });
+      c.fillStyle = WHITE; parts().forEach(function (f) { f(); c.fill(); });
+    },
+    thought: function (c) {
+      var blobs = [[-24,-4,22], [0,-16,24], [26,-6,22], [10,8,20], [-12,10,18]];
+      c.lineWidth = 8; c.strokeStyle = BLACK; blobs.forEach(function (b) { ell(c, b[0], b[1], b[2]); c.stroke(); });
+      blobs.forEach(function (b) { dot(c, b[0], b[1], b[2], WHITE); });
+      ell(c, -30, 34, 7); pale(c, WHITE, 3); ell(c, -42, 46, 4); pale(c, WHITE, 3);
+    },
+    pow: function (c) {
+      var pts = [];
+      for (var i = 0; i < 24; i++) { var r = i % 2 ? 31 : 49, a = i * Math.PI / 12; pts.push(Math.cos(a) * r, Math.sin(a) * r * 0.8); }
+      poly(c, pts); pale(c);
+      c.save(); c.rotate(-0.14); c.font = '900 25px ' + BOLD; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = BLACK; c.fillText('POW!', 0, 1); c.restore();
+    },
+    sparkle: function (c) { star4(c, -18, 8, 30); star4(c, 26, -20, 18); star4(c, 28, 28, 12); }
+  };
+  var PROPS = Object.keys(ART).map(function (id) { return ['art', id]; }).concat(EMOJI.map(function (e) { return ['prop', e]; }));
+  var PHRASES = ['LEGEND', 'I WAS HERE', 'SEND HELP', 'BEST NIGHT EVER', 'NO REGRETS', 'WHO INVITED YOU', 'ICONIC'];
+
+  function fitText(ctx, text, px, maxW, weight) {
+    do { ctx.font = (weight || '900') + ' ' + px + 'px ' + BOLD; px -= 0.5; } while (ctx.measureText(text).width > maxW && px > 4);
+  }
+  function label(ctx, text, cx, cy, px, maxW, color) {
+    fitText(ctx, text, px, maxW); ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, cx, cy);
+  }
+  function edges(ctx, w, h, l, t, r, b, color) {   // solid border bands
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, w, t); ctx.fillRect(0, h - b, w, b); ctx.fillRect(0, 0, l, h); ctx.fillRect(w - r, 0, r, h);
+  }
+  function heart(ctx, x, y, s) {
+    ctx.beginPath(); ctx.moveTo(x, y + s * 0.9);
+    ctx.bezierCurveTo(x - s * 1.3, y, x - s * 0.5, y - s * 0.8, x, y - s * 0.15);
+    ctx.bezierCurveTo(x + s * 0.5, y - s * 0.8, x + s * 1.3, y, x, y + s * 0.9); ctx.fill();
+  }
+  function seeded(seed) { return function () { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
+
+  function drawFrame(ctx, w, h, u) {   // u = pixels per Game Boy pixel-width unit (1 for a single strip)
+    var i, x, y;
+    if (frame === 'polaroid') {
+      edges(ctx, w, h, 8 * u, 8 * u, 8 * u, 30 * u, WHITE);
+      ctx.strokeStyle = BLACK; ctx.lineWidth = u; ctx.strokeRect(7.5 * u, 7.5 * u, w - 15 * u, h - 37 * u);
+    } else if (frame === 'film') {
+      edges(ctx, w, h, 15 * u, 0, 15 * u, 0, BLACK);
+      ctx.fillStyle = WHITE;
+      for (y = 4 * u; y < h - 6 * u; y += 14 * u) { ctx.fillRect(4 * u, y, 7 * u, 8 * u); ctx.fillRect(w - 11 * u, y, 7 * u, 8 * u); }
+    } else if (frame === 'party') {
+      edges(ctx, w, h, 7 * u, 7 * u, 7 * u, 7 * u, WHITE);
+      var rnd = seeded(11), count = Math.round((w + h) / u * 0.9);
+      for (i = 0; i < count; i++) {
+        var along = rnd(), depth = rnd() * 13 * u, side = Math.floor(rnd() * 4), sz = (3 + rnd() * 3.5) * u;
+        x = side < 2 ? along * w : side === 2 ? depth : w - depth; y = side === 0 ? depth : side === 1 ? h - depth : along * h;
+        ctx.fillStyle = [BLACK, DARK, LIGHT][Math.floor(rnd() * 3)];
+        ctx.save(); ctx.translate(x, y); ctx.rotate(rnd() * 3);
+        if (rnd() < 0.5) ctx.fillRect(-sz / 2, -sz / 2, sz, sz * 0.6); else { ctx.beginPath(); ctx.arc(0, 0, sz / 2, 0, 7); ctx.fill(); }
+        ctx.restore();
+      }
+    } else if (frame === 'hearts') {
+      edges(ctx, w, h, 12 * u, 12 * u, 12 * u, 12 * u, WHITE);
+      var nx = Math.round(w / (16 * u)), ny = Math.round(h / (16 * u));
+      for (i = 0; i < nx; i++) { ctx.fillStyle = i % 2 ? DARK : BLACK; heart(ctx, (i + 0.5) * w / nx, 6 * u, 4.5 * u); heart(ctx, (i + 0.5) * w / nx, h - 6.5 * u, 4.5 * u); }
+      for (i = 1; i < ny - 1; i++) { ctx.fillStyle = i % 2 ? BLACK : DARK; heart(ctx, 6 * u, (i + 0.5) * h / ny, 4.5 * u); heart(ctx, w - 6 * u, (i + 0.5) * h / ny, 4.5 * u); }
+    } else if (frame === 'gb') {
+      edges(ctx, w, h, 8 * u, 8 * u, 8 * u, 8 * u, WHITE);
+      for (y = 0; y < h; y += 4 * u) for (x = 0; x < w; x += 4 * u) {
+        if (x >= 8 * u && x < w - 8 * u && y >= 8 * u && y < h - 8 * u) continue;
+        if (((x + y) / (4 * u)) % 2 < 1) { ctx.fillStyle = BLACK; ctx.fillRect(x, y, 4 * u, 4 * u); }
+      }
+    } else if (frame === 'wanted') {
+      edges(ctx, w, h, 5 * u, 28 * u, 5 * u, 22 * u, WHITE);
+      ctx.strokeStyle = BLACK; ctx.lineWidth = 2 * u; ctx.strokeRect(u, u, w - 2 * u, h - 2 * u);
+      label(ctx, 'WANTED', w / 2, 15 * u, 24 * u, w - 16 * u, BLACK);
+      label(ctx, 'REWARD: ONE SNACK', w / 2, h - 11 * u, 11 * u, w - 16 * u, BLACK);
+    } else if (frame === 'news') {
+      ctx.fillStyle = BLACK; ctx.fillRect(0, h - 34 * u, w, 14 * u);
+      ctx.fillStyle = WHITE; ctx.fillRect(0, h - 20 * u, w, 20 * u);
+      label(ctx, 'BREAKING NEWS', w / 2, h - 27 * u, 10 * u, w - 10 * u, WHITE);
+      label(ctx, 'LOCAL LEGEND SPOTTED AT PARTY', w / 2, h - 10 * u, 9 * u, w - 8 * u, BLACK);
+      ctx.fillStyle = BLACK; ctx.fillRect(5 * u, 5 * u, 30 * u, 13 * u);
+      label(ctx, 'LIVE', 20 * u, 11.5 * u, 9 * u, 26 * u, WHITE);
+    } else if (frame === 'vip') {
+      edges(ctx, w, h, 0, 22 * u, 0, 16 * u, BLACK);
+      label(ctx, 'VIP ALL ACCESS', w / 2, 11 * u, 15 * u, w - 30 * u, WHITE);
+      label(ctx, 'ADMIT ONE PARTY ANIMAL', w / 2, h - 8 * u, 9 * u, w - 10 * u, WHITE);
+      ctx.fillStyle = WHITE; ctx.beginPath(); ctx.arc(8 * u, 11 * u, 3.5 * u, 0, 7); ctx.arc(w - 8 * u, 11 * u, 3.5 * u, 0, 7); ctx.fill();
+    }
+  }
+
+  function drawItem(ctx, it, w, h, u) {
+    var px = it.size * u;
+    ctx.save();
+    ctx.translate(it.x * w, it.y * h); ctx.rotate(it.rot * Math.PI / 180);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    if (it.kind === 'art') {
+      ctx.scale(px / 100, px / 100);
+      ART[it.text](ctx);
+      it.w = px; it.h = px * 0.9;
+    } else if (it.kind === 'prop') {
+      ctx.font = px + 'px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+      ctx.fillText(it.text, 0, px * 0.06);
+      it.w = px * 1.1; it.h = px * 1.1;
+    } else {
+      ctx.font = '900 ' + px + 'px ' + BOLD;
+      ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(2 * u, px / 4);
+      ctx.strokeStyle = it.inv ? BLACK : WHITE; ctx.strokeText(it.text, 0, 0);
+      ctx.fillStyle = it.inv ? WHITE : BLACK; ctx.fillText(it.text, 0, 0);
+      it.w = ctx.measureText(it.text).width + ctx.lineWidth; it.h = px * 1.2;
+    }
+    ctx.restore();
+  }
+
+  var pending = false;
+  function schedule() {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(function () { pending = false; render(); });
+  }
+
+  // Turns the photo into strips of 2-bit shades and draws the preview.
+  function render() {
+    if (!source) return;
+    var n = parseInt($('strips').value, 10);
+    var fullW = W * n, shape = $('shape').value;
+    var h = shape === 'square' ? fullW : shape === 'gb' ? 144 * n : Math.round(source.height * fullW / source.width);
+    h = Math.max(16, Math.min(Math.round(h / 16) * 16, Math.floor(maxRows / 16) * 16));
+
+    // The photo always covers the whole print; zoom and drag choose which part shows.
+    var scale = Math.max(fullW / source.width, h / source.height) * parseInt($('zoom').value, 10) / 100;
+    var dw = source.width * scale, dh = source.height * scale;
+    geom = { w: fullW, h: h, u: n, slackX: dw - fullW, slackY: dh - h };
+
+    var work = document.createElement('canvas');
+    work.width = fullW; work.height = h;
+    var wx = work.getContext('2d', { willReadFrequently: true });
+    wx.fillStyle = '#fff'; wx.fillRect(0, 0, fullW, h);
+    wx.imageSmoothingQuality = 'high';
+    wx.drawImage(source, -geom.slackX * panX, -geom.slackY * panY, dw, dh);
+    var rgba = wx.getImageData(0, 0, fullW, h).data;
+
+    var bright = parseInt($('bright').value, 10);
+    var contrast = 1 + parseInt($('contrast').value, 10) / 100;
+    var mode = $('dither').value, negative = $('negative').checked;
+    var grey = new Float32Array(fullW * h);
+    for (var i = 0; i < grey.length; i++) {
+      var g = 0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2];
+      g = (g - 128) * contrast + 128 + bright;
+      grey[i] = negative ? 255 - g : g;
+    }
+
+    var shades = new Uint8Array(fullW * h);
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < fullW; x++) {
+        var p = y * fullW + x, v = grey[p], level;
+        if (mode === 'bayer') {
+          level = Math.floor(v / 85 + (BAYER[y & 3][x & 3] + 0.5) / 16);
+        } else {
+          level = Math.round(v / 85);
+        }
+        level = level < 0 ? 0 : level > 3 ? 3 : level;
+        if (mode === 'fs') {
+          var err = v - level * 85;
+          if (x + 1 < fullW) grey[p + 1] += err * 7 / 16;
+          if (y + 1 < h) {
+            if (x > 0) grey[p + fullW - 1] += err * 3 / 16;
+            grey[p + fullW] += err * 5 / 16;
+            if (x + 1 < fullW) grey[p + fullW + 1] += err / 16;
+          }
+        }
+        shades[p] = 3 - level;   // 0 = white, 3 = black
+      }
+    }
+
+    // Frame, props and text go on top, snapped straight to the four shades so they stay sharp.
+    if (frame !== 'none' || items.length) {
+      wx.clearRect(0, 0, fullW, h);
+      drawFrame(wx, fullW, h, n);
+      items.forEach(function (it) { drawItem(wx, it, fullW, h, n); });
+      var over = wx.getImageData(0, 0, fullW, h).data;
+      for (var q = 0; q < shades.length; q++) {
+        if (over[q * 4 + 3] < 128) continue;
+        var lum = 0.299 * over[q * 4] + 0.587 * over[q * 4 + 1] + 0.114 * over[q * 4 + 2];
+        shades[q] = 3 - Math.round(lum / 85);
+      }
+    }
+
+    if (preview.width !== fullW || preview.height !== h) { preview.width = fullW; preview.height = h; fitPreview(); }
+    var out = pctx.createImageData(fullW, h);
+    for (var k = 0; k < shades.length; k++) {
+      var t = TONES[shades[k]];
+      out.data[k * 4] = t[0]; out.data[k * 4 + 1] = t[1]; out.data[k * 4 + 2] = t[2]; out.data[k * 4 + 3] = 255;
+    }
+    pctx.putImageData(out, 0, 0);
+    if (items[sel]) {   // selection box: on screen only, never printed
+      var it = items[sel];
+      pctx.save();
+      pctx.translate(it.x * fullW, it.y * h); pctx.rotate(it.rot * Math.PI / 180);
+      pctx.strokeStyle = '#e0245e'; pctx.lineWidth = n; pctx.setLineDash([3 * n, 2 * n]);
+      pctx.strokeRect(-it.w / 2 - 2 * n, -it.h / 2 - 2 * n, it.w + 4 * n, it.h + 4 * n);
+      pctx.restore();
+    }
+
+    strips = []; stripRows = h;
+    for (var s = 0; s < n; s++) {
+      var strip = new Uint8Array(W * h);
+      for (var yy = 0; yy < h; yy++) {
+        strip.set(shades.subarray(yy * fullW + s * W, yy * fullW + s * W + W), yy * W);
+      }
+      strips.push(strip);
+    }
+  }
+
+  // ---------- editor controls ----------
+
+  function setFrame(id) {
+    frame = id;
+    Array.prototype.forEach.call($('frames').children, function (b) { b.classList.toggle('on', b.dataset.id === id); });
+  }
+
+  function showItemBar() {
+    var it = items[sel];
+    $('itembar').classList.toggle('hide', !it);
+    $('panels').classList.toggle('hide', !!it);
+    if (!it) return;
+    $('isize').value = it.size; $('irot').value = it.rot;
+    $('iflip').classList.toggle('hide', it.kind !== 'text');
+  }
+
+  function addItem(kind, text) {
+    if (items.length >= 30) { sayEdit('That is plenty of decorations. Remove one first.', true); return; }
+    items.push({ kind: kind, text: text, x: 0.5, y: kind === 'text' ? 0.82 : 0.4, size: kind === 'text' ? 18 : kind === 'art' ? 76 : 44, rot: 0, inv: false, w: 0, h: 0 });
+    sel = items.length - 1;
+    showItemBar(); render();
+  }
+
+  function chips(holder, list, onTap) {
+    list.forEach(function (entry) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.id = entry[0]; b.textContent = entry[1];
+      b.addEventListener('click', function () { onTap(entry[0]); });
+      holder.appendChild(b);
+    });
+  }
+  chips($('frames'), FRAMES, function (id) { setFrame(id); render(); });
+  PROPS.forEach(function (pr) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    if (pr[0] === 'art') {   // thumbnail drawn with the same code that prints it
+      var c = document.createElement('canvas'), k = (window.devicePixelRatio || 1) * 40;
+      c.width = c.height = k;
+      var cx = c.getContext('2d');
+      cx.translate(k / 2, k / 2); cx.scale(k / 112, k / 112);
+      ART[pr[1]](cx);
+      b.appendChild(c); b.setAttribute('aria-label', pr[1]);
+    } else b.textContent = pr[1];
+    b.addEventListener('click', function () { addItem(pr[0], pr[1]); });
+    $('props').appendChild(b);
+  });
+
+  // The pickers for shape, style and size are rows of chips that drive hidden selects.
+  function syncChips() {
+    Array.prototype.forEach.call(document.querySelectorAll('.chips[data-for] button'), function (b) {
+      var on = b.dataset.id === 'neg' ? $('negative').checked : $(b.parentNode.dataset.for).value === b.dataset.id;
+      b.classList.toggle('on', on);
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.chips[data-for]'), function (holder) {
+    var select = $(holder.dataset.for);
+    chips(holder, Array.prototype.map.call(select.options, function (o) { return [o.value, o.textContent]; }), function (id) {
+      if (id === 'rot') { rotate(); return; }
+      if (id === 'neg') $('negative').checked = !$('negative').checked; else select.value = id;
+      syncChips(); render();
+    });
+  });
+  syncChips();
+
+  function fitPreview() {
+    var st = $('stage'), aw = st.clientWidth - 20, ah = st.clientHeight - 20;
+    if (aw <= 0 || ah <= 0) return;
+    var k = Math.min(aw / preview.width, ah / preview.height);
+    preview.style.width = Math.floor(preview.width * k) + 'px'; preview.style.height = Math.floor(preview.height * k) + 'px';
+  }
+  window.addEventListener('resize', fitPreview);
+  chips($('phrases'), PHRASES.map(function (t) { return [t, t]; }), function (t) { addItem('text', t); });
+  setFrame('none');
+
+  function addTyped() {
+    var t = $('textin').value.trim();
+    if (!t) return;
+    addItem('text', t); $('textin').value = ''; $('textin').blur();
+  }
+  $('textadd').addEventListener('click', addTyped);
+  $('textin').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addTyped(); } });
+
+  Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) {
+    b.addEventListener('click', function () {
+      Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (o) { o.classList.toggle('on', o === b); });
+      Array.prototype.forEach.call(document.querySelectorAll('.panel'), function (pn) { pn.classList.toggle('hide', pn.dataset.panel !== b.dataset.tab); });
+      if (sel >= 0) { sel = -1; showItemBar(); render(); }
+    });
+  });
+
+  $('isize').addEventListener('input', function () { if (items[sel]) { items[sel].size = +this.value; schedule(); } });
+  $('irot').addEventListener('input', function () { if (items[sel]) { items[sel].rot = +this.value; schedule(); } });
+  $('iflip').addEventListener('click', function () { if (items[sel]) { items[sel].inv = !items[sel].inv; render(); } });
+  $('idel').addEventListener('click', function () { if (items[sel]) { items.splice(sel, 1); sel = -1; showItemBar(); render(); } });
+  $('idone').addEventListener('click', function () { sel = -1; showItemBar(); render(); });
+
+  // Dragging: a prop or text if one is under the finger, otherwise the photo itself. Two fingers resize or zoom.
+  var fingers = {}, lastSpread = 0;
+  function at(e) {
+    var r = preview.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * preview.width / r.width, y: (e.clientY - r.top) * preview.height / r.height };
+  }
+  function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+  function spread() {
+    var ids = Object.keys(fingers);
+    return ids.length < 2 ? 0 : Math.hypot(fingers[ids[0]].x - fingers[ids[1]].x, fingers[ids[0]].y - fingers[ids[1]].y);
+  }
+  preview.addEventListener('pointerdown', function (e) {
+    if (!geom) return;
+    var p = at(e), u = geom.u;
+    fingers[e.pointerId] = p;
+    try { preview.setPointerCapture(e.pointerId); } catch (err) {}
+    if (Object.keys(fingers).length === 1) {
+      var hit = -1;
+      for (var i = items.length - 1; i >= 0 && hit < 0; i--) {
+        var it = items[i];
+        if (Math.abs(p.x - it.x * geom.w) < Math.max(it.w, 26 * u) / 2 + 4 * u && Math.abs(p.y - it.y * geom.h) < Math.max(it.h, 26 * u) / 2 + 4 * u) hit = i;
+      }
+      if (hit !== sel) { sel = hit; showItemBar(); render(); }
+    }
+    lastSpread = spread();
+    e.preventDefault();
+  });
+  preview.addEventListener('pointermove', function (e) {
+    var was = fingers[e.pointerId];
+    if (!was || !geom) return;
+    var p = at(e);
+    fingers[e.pointerId] = p;
+    var it = items[sel];
+    if (Object.keys(fingers).length >= 2) {
+      var now = spread();
+      if (lastSpread > 0 && now > 0) {
+        if (it) { it.size = clamp(it.size * now / lastSpread, 8, 160); $('isize').value = it.size; }
+        else $('zoom').value = clamp($('zoom').value * now / lastSpread, 100, 400);
+      }
+      lastSpread = now;
+    } else if (it) {
+      it.x = clamp(it.x + (p.x - was.x) / geom.w, 0, 1); it.y = clamp(it.y + (p.y - was.y) / geom.h, 0, 1);
+    } else {
+      if (geom.slackX > 0.5) panX = clamp(panX - (p.x - was.x) / geom.slackX, 0, 1);
+      if (geom.slackY > 0.5) panY = clamp(panY - (p.y - was.y) / geom.slackY, 0, 1);
+    }
+    schedule();
+  });
+  function lift(e) { delete fingers[e.pointerId]; lastSpread = spread(); }
+  preview.addEventListener('pointerup', lift);
+  preview.addEventListener('pointercancel', lift);
+
+  // Packs shades into Game Boy 2bpp tiles: 8x8 tiles, 16 bytes each, 20 per row.
+  function toTiles(strip, rows) {
+    var tiles = new Uint8Array(rows * ROW_BYTES);
+    for (var y = 0; y < rows; y++) {
+      for (var x = 0; x < W; x++) {
+        var shade = strip[y * W + x];
+        if (!shade) continue;
+        var off = ((y >> 3) * 20 + (x >> 3)) * 16 + (y & 7) * 2;
+        var mask = 0x80 >> (x & 7);
+        if (shade & 1) tiles[off] |= mask;
+        if (shade & 2) tiles[off + 1] |= mask;
+      }
+    }
+    return tiles;
+  }
+
+  // ---------- printing ----------
+
+  // Poster strips are slices of one picture, so they stay out of the gallery.
+  function submit(tiles, exposure, showInGallery, waiting) {
+    var url = api('/api/print?exposure=' + exposure + (showInGallery ? '' : '&gallery=0'));
+    function attempt(tries) {
+      return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: tiles })
+        .then(function (r) { return r.json().then(function (j) { return { status: r.status, j: j }; }); })
+        .then(function (x) {
+          if (x.status === 429 && tries > 0) { waiting(); return wait(4000).then(function () { return attempt(tries - 1); }); }
+          if (x.status !== 200) throw new Error(x.j.error || 'The printer service refused the photo.');
+          return x.j.id;
+        });
+    }
+    return attempt(8);
+  }
+
+  function follow(id, label) {
+    var printingLine = pick(PRINTING);
+    function poll() {
+      return fetch(api('/api/job/' + id)).then(function (r) { return r.json(); }).then(function (j) {
+        if (j.error) throw new Error(j.error);
+        if (j.state === 'done') return;
+        if (j.state === 'error') throw new Error(j.msg || 'The printer reported a problem.');
+        if (j.state === 'printing') say(label + printingLine);
+        else if (j.trouble === 'missing') say(label + 'The printer is off or unplugged. Your photo is safe in line and prints when it is back.');
+        else if (j.trouble || j.msg) say(label + 'The printer hiccuped. Your photo is safe in line while it tries again.');
+        else if (!j.online) say(label + 'The printer is napping. Your photo is in line for when it wakes up.');
+        else if (j.position > 1) say(label + (j.position - 1) + ' ahead of you. Go mingle.');
+        else say(label + 'You are next. Act natural.');
+        return wait(1500).then(poll);
+      });
+    }
+    return poll();
+  }
+
+  function printAll() {
+    if (busy || !strips.length) return;
+    busy = true; $('print').disabled = true;
+    // Snapshot the job so it survives the editor being reused.
+    if (sel >= 0) { sel = -1; showItemBar(); render(); }
+    var job = strips.map(function (s) { return toTiles(s, stripRows); });
+    var exposure = $('exposure').value;
+    var many = job.length > 1;
+    var label = function (i) { return many ? 'Strip ' + (i + 1) + ' of ' + job.length + ': ' : ''; };
+    var accepted = false;
+
+    sayEdit('Sending…');
+    var chain = submit(job[0], exposure, !many, function () { sayEdit('Lots of people printing. Hang on…'); })
+      .then(function (id) {
+        // Confirmed: back to the home screen, where their photo shows up in the recents.
+        accepted = true;
+        sayEdit('');
+        say(label(0) + 'Sent!');
+        goHome();
+        setTimeout(galleryTick, 400);
+        return follow(id, label(0));
+      });
+    job.slice(1).forEach(function (tiles, n) {
+      var i = n + 1;
+      chain = chain.then(function () {
+        say(label(i) + 'Sending…');
+        return submit(tiles, exposure, false, function () { say(label(i) + 'Waiting for a turn…'); });
+      }).then(function (id) { return follow(id, label(i)); });
+    });
+
+    chain.then(function () {
+      say(demo ? 'Demo print done. Nothing came out, the real printer is not hooked up yet.'
+        : many ? 'All strips printed. Tape them side by side, left to right. You are an artist now.'
+        : pick(DONE));
+    }).catch(function (e) {
+      var msg = e.message || 'Something went wrong.';
+      if (accepted) say(msg, true); else sayEdit(msg, true);
+    }).then(function () {
+      busy = false; $('print').disabled = false; refreshInfo();
+    });
+  }
+
+  // ---------- gallery: every print, newest first ----------
+
+  var photos = [];        // newest first: { id, rows, t }
+  var known = null;       // null until the first load
+  var cells = {};         // id -> button in the grid
+  var tileCache = {};
+
+  function fetchTiles(id) {
+    if (!tileCache[id]) {
+      tileCache[id] = fetch(api('/api/gallery/' + id)).then(function (r) {
+        if (!r.ok) throw new Error('gone');
+        return r.arrayBuffer();
+      }).then(function (b) { return new Uint8Array(b); });
+      tileCache[id].catch(function () { delete tileCache[id]; });
+    }
+    return tileCache[id];
+  }
+
+  // Draws `count` rows of tile data starting at row `from`, at canvas row `top`.
+  function paintTiles(canvas, tiles, from, count, top) {
+    var ctx = canvas.getContext('2d');
+    ctx.fillStyle = 'rgb(' + TONES[0].join(',') + ')';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    var img = ctx.createImageData(W, count);
+    for (var y = 0; y < count; y++) {
+      var sy = from + y;
+      for (var x = 0; x < W; x++) {
+        var off = ((sy >> 3) * 20 + (x >> 3)) * 16 + (sy & 7) * 2, mask = 0x80 >> (x & 7);
+        var t = TONES[(tiles[off] & mask ? 1 : 0) | (tiles[off + 1] & mask ? 2 : 0)];
+        var p = (y * W + x) * 4;
+        img.data[p] = t[0]; img.data[p + 1] = t[1]; img.data[p + 2] = t[2]; img.data[p + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, top);
+  }
+
+  // Thumbnails are one Game Boy frame (160x144): the middle of a long print, or a short one centred.
+  function paintThumb(canvas, tiles) {
+    var rows = tiles.length / ROW_BYTES;
+    if (rows >= 144) paintTiles(canvas, tiles, (rows - 144) >> 1, 144, 0);
+    else paintTiles(canvas, tiles, 0, rows, (144 - rows) >> 1);
+  }
+
+  function paintCell(b) {
+    fetchTiles(b.dataset.id).then(function (tiles) { paintThumb(b.firstChild, tiles); }).catch(function () {});
+  }
+  // Pictures are only fetched as they scroll into view.
+  var watcher = 'IntersectionObserver' in window ? new IntersectionObserver(function (seen) {
+    seen.forEach(function (e) { if (e.isIntersecting) { watcher.unobserve(e.target); paintCell(e.target); } });
+  }, { rootMargin: '400px' }) : null;
+
+  function makeCell(id) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.id = id;
+    b.setAttribute('aria-label', 'View print');
+    var c = document.createElement('canvas');
+    c.width = W; c.height = 144;
+    c.getContext('2d').fillStyle = 'rgb(' + TONES[0].join(',') + ')';
+    c.getContext('2d').fillRect(0, 0, W, 144);
+    b.appendChild(c);
+    b.addEventListener('click', function () { openViewer(id); });
+    if (watcher) watcher.observe(b); else paintCell(b);
+    return b;
+  }
+
+  var viewing = null;
+  function openViewer(id) {
+    if (!id) return;
+    viewing = id; $('reprintNote').textContent = ''; $('reprint').disabled = false;
+    fetchTiles(id).then(function (tiles) {
+      var full = $('full'), rows = tiles.length / ROW_BYTES;
+      full.width = W; full.height = rows;
+      paintTiles(full, tiles, 0, rows, 0);
+      $('viewer').classList.remove('hide');
+    }).catch(function () {});
+  }
+  $('viewer').addEventListener('click', function () { $('viewer').classList.add('hide'); });
+  $('reprint').addEventListener('click', function (e) {
+    e.stopPropagation();
+    if (!viewing) return;
+    $('reprint').disabled = true; $('reprintNote').textContent = 'Sending...';
+    fetch(api('/api/reprint/' + viewing), { method: 'POST' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j.error) throw new Error(j.error);
+      $('viewer').classList.add('hide');
+      say('Encore! Reprint is in line.');
+      follow(j.id, 'Reprint: ').then(function () { say('Reprint done. Go grab it.'); }).catch(function (err) { say(err.message, true); });
+    }).catch(function (err) { $('reprintNote').textContent = err.message || 'Could not reprint.'; $('reprint').disabled = false; });
+  });
+
+  function savePhoto() {
+    if (!viewing) return;
+    var id = viewing;
+    fetchTiles(id).then(function (tiles) {
+      var rows = tiles.length / ROW_BYTES, s = 4, pad = 40;
+      var small = document.createElement('canvas');
+      small.width = W; small.height = rows;
+      paintTiles(small, tiles, 0, rows, 0);
+      var big = document.createElement('canvas');
+      big.width = W * s + pad * 2; big.height = rows * s + pad * 3.5;
+      var ctx = big.getContext('2d');
+      ctx.fillStyle = 'rgb(' + TONES[0].join(',') + ')'; ctx.fillRect(0, 0, big.width, big.height);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(small, pad, pad, W * s, rows * s);
+      ctx.fillStyle = '#5f6354'; ctx.font = '700 22px ui-monospace, Menlo, monospace'; ctx.textAlign = 'center';
+      ctx.fillText('PARTY PRINT', big.width / 2, big.height - pad * 0.9);
+      big.toBlob(function (blob) {
+        var name = 'party-print-' + id + '.png';
+        var file = null;
+        try { file = new File([blob], name, { type: 'image/png' }); } catch (e) {}
+        if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file] }).catch(function () {});   // phones: share sheet has "Save Image"
+          return;
+        }
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+      }, 'image/png');
+    }).catch(function () { $('reprintNote').textContent = 'Could not save that one.'; });
+  }
+  $('save').addEventListener('click', function (e) { e.stopPropagation(); savePhoto(); });
+
+  function galleryTick() {
+    if (!key || document.hidden || $('home').classList.contains('hide')) return;
+    fetch(api('/api/gallery')).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (!j) return;
+      photos = j.photos;
+      var grid = $('grid'), keep = {};
+      photos.forEach(function (ph) { keep[ph.id] = true; });
+      Object.keys(cells).forEach(function (id) { if (!keep[id]) { cells[id].remove(); delete cells[id]; } });
+      photos.forEach(function (ph, i) {
+        if (cells[ph.id]) return;
+        var b = cells[ph.id] = makeCell(ph.id);
+        if (known !== null) b.classList.add('new');   // pops in when it arrives while you watch
+        grid.insertBefore(b, grid.children[i] || null);
+      });
+      known = keep;
+      $('nobody').classList.toggle('hide', photos.length > 0);
+      $('getall').classList.toggle('hide', !photos.length);
+      $('galhead').textContent = photos.length ? 'MASTERPIECES (' + photos.length + ')' : 'MASTERPIECES';
+    }).catch(function () {});
+  }
+
+  // ---------- download everything: name and phone number first ----------
+
+  var WHO = 'gbprint-guest';
+  $('getall').addEventListener('click', function () {
+    try { var who = JSON.parse(localStorage.getItem(WHO) || '{}'); $('sname').value = who.name || ''; $('sphone').value = who.phone || ''; } catch (e) {}
+    $('signerr').textContent = '';
+    $('signup').classList.remove('hide');
+  });
+  $('signcancel').addEventListener('click', function () { $('signup').classList.add('hide'); });
+  $('signform').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var who = { name: $('sname').value.trim(), phone: $('sphone').value.trim() };
+    $('signerr').textContent = 'One second...';
+    fetch(api('/api/signup'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(who) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j.error) throw new Error(j.error);
+        try { localStorage.setItem(WHO, JSON.stringify(who)); } catch (err) {}
+        $('signup').classList.add('hide');
+        say('Your zip of ' + j.photos + ' photo' + (j.photos === 1 ? '' : 's') + ' is downloading. Check your downloads.');
+        // Fetched in the background and handed over as a file, so this page never navigates away.
+        var link = api('/api/zip?t=' + j.token);
+        return fetch(link).then(function (r) {
+          if (!r.ok) throw new Error('zip');
+          return r.blob();
+        }).then(function (blob) {
+          var a = document.createElement('a');
+          a.href = URL.createObjectURL(blob); a.download = j.file || 'party-photos.zip';
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+        }, function () { window.open(link, '_blank'); });
+      })
+      .catch(function (err) { $('signerr').textContent = err.message || 'That did not work. Try again.'; });
+  });
+
+  // ---------- wiring ----------
+
+  $('cam').addEventListener('change', function (e) { loadFile(e.target.files[0]); e.target.value = ''; });
+  $('pick').addEventListener('change', function (e) { loadFile(e.target.files[0]); e.target.value = ''; });
+  ['bright', 'contrast', 'zoom'].forEach(function (id) { $(id).addEventListener('input', schedule); });
+  ['dither', 'strips', 'shape', 'negative'].forEach(function (id) { $(id).addEventListener('change', render); });
+  $('rotate').addEventListener('click', rotate);
+  $('print').addEventListener('click', printAll);
+  $('back').addEventListener('click', goHome);
+
+  show();
+  refreshInfo();
+  setInterval(refreshInfo, 15000);
+  setInterval(galleryTick, 10000);
+})();
+</script>
+</body>
+</html>
