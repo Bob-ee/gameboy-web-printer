@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#d8d5cc">
-<title>Party Print</title>
+<meta name="theme-color" content="#e3ebe6">
+<title>Christmas 2026</title>
 <style>
   :root {
-    --paper: #f4f1e6; --ink: #1f2a1a; --lcd: #c4cfa1; --lcd-dark: #4d533c;
-    --shell: #d8d5cc; --accent: #8b1d4f; --muted: #5f6354;
+    --paper: #f4f1e6; --ink: #1f2a1a; --lcd: #cfe3d2; --lcd-dark: #1f5f3a;
+    --shell: #e3ebe6; --accent: #b3202a; --muted: #55635a;
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
@@ -23,7 +23,7 @@
 
   /* ---- home: animated title ---- */
   header { text-align: center; padding-top: 6px; }
-  .title { margin: 0; font-size: min(38px, 10.4vw); font-weight: 900; line-height: 1.1; white-space: nowrap; }
+  .title { margin: 0; font-size: min(34px, 8.6vw); font-weight: 900; line-height: 1.1; white-space: nowrap; }
   .title span {
     display: inline-block; color: var(--c); text-shadow: 2px 2px 0 var(--ink);
     animation: hop 1.8s ease-in-out infinite; animation-delay: calc(var(--i) * 90ms);
@@ -39,7 +39,7 @@
   .printer .feed { width: 92px; height: 44px; margin: -5px auto 0; overflow: hidden; }
   .printer .strip {
     height: 44px; background: var(--paper); box-shadow: inset 0 0 0 1px #0001;
-    font-weight: 900; font-size: 18px; line-height: 44px; letter-spacing: .1em; text-indent: .1em; text-align: center;
+    font-weight: 900; font-size: 15px; line-height: 44px; letter-spacing: .1em; text-indent: .1em; text-align: center;
     animation: feed 5s steps(14) infinite;
   }
   @keyframes feed {
@@ -47,8 +47,17 @@
     45%, 82% { transform: translateY(0); }
     100% { transform: translateY(-100%); }
   }
+  #snow { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
+  #snow i {
+    position: absolute; top: -12px; left: var(--x); width: var(--s); height: var(--s); border-radius: 50%; background: #fff;
+    box-shadow: 0 0 0 1px #9fb3a8; opacity: .9; animation: snow var(--t) linear infinite; animation-delay: var(--d);
+  }
+  @keyframes snow { to { transform: translate(var(--w), 105vh); } }
+  body.editing #snow { display: none; }
+  main { position: relative; z-index: 1; }
   @media (prefers-reduced-motion: reduce) {
     .title span, .printer .strip { animation: none; }
+    #snow { display: none; }
   }
 
   .sub { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
@@ -164,24 +173,25 @@
 </style>
 </head>
 <body>
+<div id="snow" aria-hidden="true"></div>
 <main>
 
   <!-- ================= HOME ================= -->
   <section id="home">
     <header>
-      <h1 class="title" aria-label="Party Print">
-        <span style="--i:0;--c:#8b1d4f">P</span><span style="--i:1;--c:#2f6f8f">A</span><span style="--i:2;--c:#b97a00">R</span><span style="--i:3;--c:#6a3fa0">T</span><span style="--i:4;--c:#3d7a3a">Y</span><span class="gap"></span><span style="--i:5;--c:#2f6f8f">P</span><span style="--i:6;--c:#b97a00">R</span><span style="--i:7;--c:#6a3fa0">I</span><span style="--i:8;--c:#3d7a3a">N</span><span style="--i:9;--c:#8b1d4f">T</span>
+      <h1 class="title" aria-label="Christmas 2026">
+        <span style="--i:0;--c:#b3202a">C</span><span style="--i:1;--c:#1f6b3a">H</span><span style="--i:2;--c:#b8860b">R</span><span style="--i:3;--c:#b3202a">I</span><span style="--i:4;--c:#1f6b3a">S</span><span style="--i:5;--c:#b8860b">T</span><span style="--i:6;--c:#b3202a">M</span><span style="--i:7;--c:#1f6b3a">A</span><span style="--i:8;--c:#b8860b">S</span><span class="gap"></span><span style="--i:9;--c:#b3202a">2</span><span style="--i:10;--c:#1f6b3a">0</span><span style="--i:11;--c:#b8860b">2</span><span style="--i:12;--c:#b3202a">6</span>
       </h1>
       <div class="printer" aria-hidden="true">
         <div class="slot"></div>
-        <div class="feed"><div class="strip">:-)</div></div>
+        <div class="feed"><div class="strip">HO HO</div></div>
       </div>
       <p class="sub"><span id="dot" class="dot"></span><span id="online">Checking printer…</span></p>
     </header>
 
     <form id="codeform" class="hide">
       <label for="code">Enter the code on the printer</label>
-      <small>No code, no party.</small>
+      <small>No code, no presents.</small>
       <input id="code" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="32">
       <p id="codeerr"></p>
       <button type="submit">Let me in</button>
@@ -197,8 +207,8 @@
       <div id="status" class="note hide" role="status" aria-live="polite"></div>
 
       <section id="gallery">
-        <h2 id="galhead">MASTERPIECES</h2>
-        <p id="nobody" class="hide">Nothing yet. Somebody has to go first.</p>
+        <h2 id="galhead">THE NICE LIST</h2>
+        <p id="nobody" class="hide">Nothing yet. Somebody has to be first down the chimney.</p>
         <div id="grid"></div>
         <button id="getall" class="secondary hide" type="button" style="width:100%;margin-top:22px">Download every photo (zip)</button>
       </section>
@@ -214,7 +224,7 @@
   <section id="editor" class="hide">
     <div class="bar">
       <button id="back" class="secondary" type="button" aria-label="Back">&larr;</button>
-      <h2>Fix it in post</h2>
+      <h2>Deck the photo</h2>
       <button id="print" class="go" type="button">PRINT</button>
     </div>
 
@@ -280,7 +290,7 @@
 
 <div id="signup" class="hide">
   <form id="signform">
-    <h2>Take the whole party home</h2>
+    <h2>Take Christmas home</h2>
     <p>Enter your name and number to download every photo in one zip.</p>
     <label for="sname">Name</label>
     <input id="sname" type="text" autocomplete="name" maxlength="60" required>
@@ -312,15 +322,15 @@
   var TONES = [[0xf4,0xf1,0xe6],[0xa8,0xa8,0x98],[0x60,0x62,0x58],[0x1f,0x2a,0x1a]];
 
   var PRINTING = [
-    'Printing… that noise is normal. Probably.',
-    'Printing… 1998 is going as fast as it can.',
-    'Printing… the tiny heater is doing its best.',
-    'Printing… no refunds.'
+    'Printing… the elves are on it.',
+    'Printing… Santa\'s workshop runs on 1998 hardware.',
+    'Printing… tiny heater, big Christmas spirit.',
+    'Printing… no returns, even with a gift receipt.'
   ];
   var DONE = [
-    'Done! Go tear it off like a receipt for your face.',
-    'Done! It is on the printer. Museum quality, basically.',
-    'Done! Go grab it before someone else does.'
+    'Done! Go unwrap it from the printer.',
+    'Done! That one goes on the fridge. Or the tree.',
+    'Done! Grab it before an elf does.'
   ];
   function pick(list) { return list[Math.floor(Math.random() * list.length)]; }
 
@@ -462,9 +472,10 @@
   var BLACK = '#000', WHITE = '#fff', DARK = '#606060', LIGHT = '#a8a8a8';
   var BOLD = '"Arial Black", "Helvetica Neue", Arial, sans-serif';
 
-  var FRAMES = [['none', 'None'], ['polaroid', 'Instant'], ['film', 'Film'], ['party', 'Confetti'], ['hearts', 'Hearts'],
-                ['gb', 'Game Boy'], ['wanted', 'Wanted'], ['news', 'Breaking news'], ['vip', 'VIP pass']];
-  var EMOJI = ['🎉', '🔥', '💀', '👽', '👻', '🍕', '🍺', '🪩', '💯', '❤️', '⭐', '💩'];
+  var FRAMES = [['none', 'None'], ['card', 'Christmas card'], ['lights', 'Lights'], ['snow', 'Snowy'], ['candy', 'Candy cane'], ['sweater', 'Ugly sweater'],
+                ['holly', 'Holly'], ['naughty', 'Naughty list'], ['nice', 'Nice list'], ['npnews', 'North Pole news'], ['tag', 'Gift tag'],
+                ['polaroid', 'Instant'], ['film', 'Film']];
+  var EMOJI = ['🎄', '🎅', '🤶', '🦌', '⛄', '🎁', '🔔', '🍪', '🥛', '🕯️', '🎉', '🔥', '💯', '❤️', '💩'];
 
   // Face props, drawn by hand in the printer's four shades. Each fits a box about 100 wide, centred on 0,0.
   function ink(c, fill) {   // dark shape with a white edge so it shows up on anything
@@ -479,7 +490,135 @@
   function dot(c, x, y, r, color) { ell(c, x, y, r); c.fillStyle = color; c.fill(); }
   function star4(c, x, y, r) { poly(c, [x, y - r, x + r * 0.22, y - r * 0.22, x + r, y, x + r * 0.22, y + r * 0.22, x, y + r, x - r * 0.22, y + r * 0.22, x - r, y, x - r * 0.22, y - r * 0.22]); pale(c, WHITE, 3); }
 
+  function stachePath(c) {
+    c.beginPath(); c.moveTo(0, -6);
+    c.bezierCurveTo(-12, -18, -34, -10, -40, 2); c.bezierCurveTo(-44, 8, -50, 4, -50, -4); c.bezierCurveTo(-52, 12, -38, 18, -26, 12); c.bezierCurveTo(-16, 8, -8, 6, 0, 8);
+    c.bezierCurveTo(8, 6, 16, 8, 26, 12); c.bezierCurveTo(38, 18, 52, 12, 50, -4); c.bezierCurveTo(50, 4, 44, 8, 40, 2); c.bezierCurveTo(34, -10, 12, -18, 0, -6);
+    c.closePath();
+  }
+  function antlerLines(c) {
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    [[BLACK, 11], [LIGHT, 6]].forEach(function (k) {
+      c.strokeStyle = k[0]; c.lineWidth = k[1];
+      both(c, function () {
+        c.beginPath(); c.moveTo(-12, 26); c.bezierCurveTo(-16, 0, -30, -18, -38, -40);
+        c.moveTo(-20, -4); c.lineTo(-42, -8); c.moveTo(-28, -20); c.lineTo(-48, -28); c.moveTo(-25, -12); c.lineTo(-12, -30);
+        c.stroke();
+      });
+    });
+  }
+
   var ART = {
+    santahat: function (c) {
+      c.beginPath(); c.moveTo(-34, 20); c.bezierCurveTo(-34, -18, -8, -46, 18, -42); c.bezierCurveTo(36, -40, 48, -20, 44, 4); c.bezierCurveTo(38, -14, 30, -10, 34, 20); c.closePath(); pale(c, DARK);
+      c.beginPath(); c.roundRect(-42, 14, 84, 18, 9); pale(c);
+      ell(c, 44, 8, 10); pale(c);
+    },
+    santabeard: function (c) {
+      c.beginPath(); c.moveTo(-42, -22); c.bezierCurveTo(-50, 22, -24, 50, 0, 50); c.bezierCurveTo(24, 50, 50, 22, 42, -22);
+      c.bezierCurveTo(34, -4, 20, 0, 10, -6); c.bezierCurveTo(4, 4, -4, 4, -10, -6); c.bezierCurveTo(-20, 0, -34, -4, -42, -22); c.closePath(); pale(c);
+      c.strokeStyle = LIGHT; c.lineWidth = 2.5; c.lineCap = 'round';
+      [[-24, 14, -20, 34], [-8, 22, -6, 42], [8, 22, 6, 42], [24, 14, 20, 34]].forEach(function (l) { c.beginPath(); c.moveTo(l[0], l[1]); c.lineTo(l[2], l[3]); c.stroke(); });
+      c.save(); c.translate(0, -6); c.scale(0.62, 0.62); stachePath(c); pale(c); c.restore();
+      ell(c, 0, 8, 6, 3.5); c.fillStyle = BLACK; c.fill();
+    },
+    reindeer: function (c) {
+      c.save(); c.translate(0, -18); c.scale(0.8, 0.8); antlerLines(c); c.restore();
+      both(c, function () { c.save(); c.translate(-30, 4); c.rotate(-0.5); ell(c, 0, 0, 12, 6); pale(c, DARK, 3); c.restore(); });
+      ell(c, 0, 34, 11); pale(c, DARK, 4); ell(c, -4, 30, 3.5, 2.2); c.fillStyle = WHITE; c.fill();
+    },
+    antlers: function (c) { antlerLines(c); },
+    elfhat: function (c) {
+      poly(c, [-34,30, 0,-44, 34,30]); pale(c, DARK);
+      poly(c, [-38,20, -28,36, -19,24, -9,36, 0,24, 9,36, 19,24, 28,36, 38,20, 34,12, -34,12]); pale(c);
+      ell(c, 0, -44, 7); pale(c, WHITE, 3);
+    },
+    elfears: function (c) {
+      both(c, function () {
+        c.beginPath(); c.moveTo(-28, 18); c.bezierCurveTo(-36, 6, -46, -16, -52, -38); c.bezierCurveTo(-36, -28, -24, -14, -22, 6); c.closePath(); pale(c, LIGHT);
+        c.beginPath(); c.moveTo(-30, 6); c.lineTo(-44, -24); c.lineWidth = 2; c.stroke();
+      });
+    },
+    carrot: function (c) {
+      poly(c, [-24,-11, 44,3, -24,13]); pale(c, LIGHT);
+      c.lineWidth = 2; c.beginPath(); c.moveTo(-10, -7); c.lineTo(-8, 0); c.moveTo(4, -4); c.lineTo(6, 3); c.moveTo(18, -1); c.lineTo(19, 4); c.stroke();
+    },
+    tree: function (c) {
+      c.fillStyle = BLACK; c.fillRect(-6, 30, 12, 14);
+      poly(c, [0,-10, 38,32, -38,32]); pale(c, DARK); poly(c, [0,-30, 30,8, -30,8]); pale(c, DARK); poly(c, [0,-46, 21,-16, -21,-16]); pale(c, DARK);
+      [[-10, -22], [8, -2], [-14, 2], [16, 24], [-4, 22], [-22, 26]].forEach(function (b) { dot(c, b[0], b[1], 3.2, WHITE); });
+      star4(c, 0, -46, 9);
+    },
+    gift: function (c) {
+      c.beginPath(); c.rect(-32, -6, 64, 48); pale(c, LIGHT);
+      c.beginPath(); c.rect(-38, -18, 76, 14); pale(c);
+      c.fillStyle = BLACK; c.fillRect(-6, -18, 12, 60);
+      both(c, function () { c.save(); c.translate(-14, -29); c.rotate(0.35); ell(c, 0, 0, 14, 9); ink(c); c.restore(); });
+    },
+    candycane: function (c) {
+      function cane() { c.beginPath(); c.moveTo(-12, 44); c.lineTo(-12, -14); c.bezierCurveTo(-12, -48, 32, -48, 32, -14); c.lineTo(32, -4); }
+      c.lineCap = 'round'; c.setLineDash([]);
+      cane(); c.strokeStyle = BLACK; c.lineWidth = 19; c.stroke();
+      cane(); c.strokeStyle = WHITE; c.lineWidth = 13; c.stroke();
+      c.lineCap = 'butt'; c.setLineDash([7, 9]); cane(); c.strokeStyle = DARK; c.lineWidth = 13; c.stroke(); c.setLineDash([]);
+    },
+    holly: function (c) { sprig(c, 0, 4, 1, 0); },
+    snowflake: function (c) {
+      c.lineCap = 'round';
+      [[BLACK, 9], [WHITE, 4.5]].forEach(function (k) {
+        c.strokeStyle = k[0]; c.lineWidth = k[1];
+        for (var i = 0; i < 6; i++) {
+          c.save(); c.rotate(i * Math.PI / 3);
+          c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -44); c.moveTo(0, -26); c.lineTo(-11, -37); c.moveTo(0, -26); c.lineTo(11, -37); c.stroke();
+          c.restore();
+        }
+      });
+    },
+    star: function (c) {
+      var pts = [];
+      for (var i = 0; i < 10; i++) { var r = i % 2 ? 19 : 46, a = i * Math.PI / 5 - Math.PI / 2; pts.push(Math.cos(a) * r, Math.sin(a) * r); }
+      poly(c, pts); pale(c);
+      c.strokeStyle = LIGHT; c.lineWidth = 2.5; c.beginPath(); c.moveTo(0, -24); c.lineTo(0, 12); c.moveTo(-14, -4); c.lineTo(14, -4); c.stroke();
+    },
+    bauble: function (c) {
+      ell(c, 0, -34, 6); c.strokeStyle = BLACK; c.lineWidth = 3; c.stroke();
+      ell(c, 0, 10, 30); pale(c, LIGHT);
+      c.save(); ell(c, 0, 10, 28); c.clip();
+      c.strokeStyle = WHITE; c.lineWidth = 5; c.lineJoin = 'round'; c.beginPath();
+      for (var x = -32; x <= 32; x += 8) c.lineTo(x, (x / 8) % 2 ? 4 : 14);
+      c.stroke(); c.fillStyle = DARK; c.fillRect(-32, 22, 64, 5);
+      c.restore();
+      c.fillStyle = BLACK; c.fillRect(-8, -28, 16, 10);
+    },
+    lights: function (c) {
+      c.strokeStyle = BLACK; c.lineWidth = 3; c.beginPath(); c.moveTo(-50, -12); c.quadraticCurveTo(0, 14, 50, -12); c.stroke();
+      [[-36, -5, WHITE], [-18, 1, DARK], [0, 3, LIGHT], [18, 1, WHITE], [36, -5, DARK]].forEach(function (b) {
+        c.fillStyle = BLACK; c.fillRect(b[0] - 3, b[1] - 2, 6, 6);
+        ell(c, b[0], b[1] + 12, 6.5, 9); pale(c, b[2], 3);
+      });
+    },
+    gingerbread: function (c) {
+      function parts() {
+        return [function () { ell(c, 0, -28, 14); }, function () { ell(c, 0, -4, 34, 9); }, function () { ell(c, 0, 6, 14, 22); },
+                function () { ell(c, -12, 32, 9, 15); }, function () { ell(c, 12, 32, 9, 15); }];
+      }
+      c.lineWidth = 8; c.strokeStyle = BLACK; parts().forEach(function (f) { f(); c.stroke(); });
+      c.fillStyle = LIGHT; parts().forEach(function (f) { f(); c.fill(); });
+      dot(c, -5, -31, 2.2, BLACK); dot(c, 5, -31, 2.2, BLACK);
+      c.strokeStyle = WHITE; c.lineWidth = 2.5; c.beginPath(); c.arc(0, -27, 6, 0.3, Math.PI - 0.3); c.stroke();
+      dot(c, 0, 0, 3, WHITE); dot(c, 0, 11, 3, WHITE);
+      c.beginPath(); c.moveTo(-30, -8); c.lineTo(-24, 0); c.moveTo(30, -8); c.lineTo(24, 0); c.moveTo(-17, 40); c.lineTo(-7, 40); c.moveTo(7, 40); c.lineTo(17, 40); c.stroke();
+    },
+    stocking: function (c) {
+      c.beginPath(); c.moveTo(-14, -34); c.lineTo(14, -34); c.lineTo(14, 8); c.bezierCurveTo(36, 14, 46, 28, 36, 38); c.bezierCurveTo(26, 46, -2, 44, -14, 30); c.closePath(); pale(c, DARK);
+      c.beginPath(); c.roundRect(-19, -46, 38, 16, 6); pale(c);
+      c.strokeStyle = WHITE; c.lineWidth = 3; c.beginPath(); c.moveTo(18, 34); c.quadraticCurveTo(32, 36, 36, 26); c.stroke();
+    },
+    hohoho: function (c) {
+      ART.bubble(c);
+      c.font = '900 17px ' + BOLD; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = BLACK;
+      c.fillText('HO HO', 0, -17); c.fillText('HO!', 0, 1);
+    },
     shades: function (c) {
       poly(c, [-48,-14, 48,-14, 48,-6, 44,-6, 44,2, 40,2, 40,10, 12,10, 12,2, 8,2, 8,-6, -4,-6, -4,2, -8,2, -8,10, -36,10, -36,2, -40,2, -40,-6, -48,-6]); ink(c);
       c.fillStyle = WHITE; c.fillRect(-34, -9, 8, 4); c.fillRect(-28, -5, 8, 4); c.fillRect(14, -9, 8, 4); c.fillRect(20, -5, 8, 4);
@@ -597,7 +736,7 @@
     sparkle: function (c) { star4(c, -18, 8, 30); star4(c, 26, -20, 18); star4(c, 28, 28, 12); }
   };
   var PROPS = Object.keys(ART).map(function (id) { return ['art', id]; }).concat(EMOJI.map(function (e) { return ['prop', e]; }));
-  var PHRASES = ['LEGEND', 'I WAS HERE', 'SEND HELP', 'BEST NIGHT EVER', 'NO REGRETS', 'WHO INVITED YOU', 'ICONIC'];
+  var PHRASES = ['MERRY CHRISTMAS', 'HO HO HO', 'NAUGHTY', 'NICE', 'BAH HUMBUG', 'XMAS 2026', 'SANTA\'S FAVORITE', 'ELF ON DUTY', 'SEND COOKIES', 'I WAS HERE'];
 
   function fitText(ctx, text, px, maxW, weight) {
     do { ctx.font = (weight || '900') + ' ' + px + 'px ' + BOLD; px -= 0.5; } while (ctx.measureText(text).width > maxW && px > 4);
@@ -664,7 +803,99 @@
       label(ctx, 'VIP ALL ACCESS', w / 2, 11 * u, 15 * u, w - 30 * u, WHITE);
       label(ctx, 'ADMIT ONE PARTY ANIMAL', w / 2, h - 8 * u, 9 * u, w - 10 * u, WHITE);
       ctx.fillStyle = WHITE; ctx.beginPath(); ctx.arc(8 * u, 11 * u, 3.5 * u, 0, 7); ctx.arc(w - 8 * u, 11 * u, 3.5 * u, 0, 7); ctx.fill();
+    } else if (frame === 'card') {
+      ctx.fillStyle = WHITE; ctx.fillRect(0, h - 30 * u, w, 30 * u);
+      ctx.fillStyle = BLACK; ctx.fillRect(0, h - 31 * u, w, 1.5 * u);
+      label(ctx, 'MERRY CHRISTMAS', w / 2, h - 18 * u, 15 * u, w - 12 * u, BLACK);
+      label(ctx, '★ 2026 ★', w / 2, h - 6 * u, 8 * u, w - 12 * u, DARK);
+      sprig(ctx, 13 * u, 11 * u, u * 0.42, 0.5); sprig(ctx, w - 13 * u, 11 * u, u * 0.42, -0.5);
+    } else if (frame === 'lights') {
+      var seg = w / Math.round(w / (40 * u)), tones = [WHITE, LIGHT, DARK];
+      ctx.strokeStyle = BLACK; ctx.lineWidth = 1.5 * u; ctx.beginPath(); ctx.moveTo(0, 3 * u);
+      for (x = 0; x < w; x += seg) ctx.quadraticCurveTo(x + seg / 2, 15 * u, x + seg, 3 * u);
+      ctx.stroke();
+      for (i = 0; i * seg / 3 < w; i++) {
+        var t = (i % 3) / 3 + 1 / 6, bx = Math.floor(i / 3) * seg + t * seg, by = 3 * u + 12 * u * 2 * t * (1 - t) * 1.0 + 4 * u;
+        ctx.beginPath(); ctx.ellipse(bx, by + 2 * u, 3.2 * u, 4.6 * u, 0, 0, 7);
+        ctx.fillStyle = tones[i % 3]; ctx.fill(); ctx.lineWidth = u; ctx.strokeStyle = BLACK; ctx.stroke();
+        ctx.fillStyle = BLACK; ctx.fillRect(bx - 1.5 * u, by - 4 * u, 3 * u, 2.5 * u);
+      }
+    } else if (frame === 'snow') {
+      var fall = seeded(5), flakes = Math.round(w * h / (u * u) / 260);
+      ctx.fillStyle = WHITE;
+      for (i = 0; i < flakes; i++) { ctx.beginPath(); ctx.arc(fall() * w, fall() * h * 0.8, (0.8 + fall() * 1.6) * u, 0, 7); ctx.fill(); }
+      ctx.beginPath(); ctx.moveTo(0, h); ctx.lineTo(0, h - 12 * u);
+      for (x = 0; x < w; x += 40 * u) ctx.bezierCurveTo(x + 10 * u, h - 24 * u, x + 26 * u, h - 6 * u, x + 40 * u, h - 13 * u);
+      ctx.lineTo(w, h); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = BLACK; ctx.lineWidth = u; ctx.stroke();
+    } else if (frame === 'candy') {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.rect(9 * u, 9 * u, w - 18 * u, h - 18 * u); ctx.clip('evenodd');
+      ctx.fillStyle = WHITE; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = DARK; ctx.lineWidth = 5 * u;
+      for (x = -h; x < w; x += 13 * u) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + h, h); ctx.stroke(); }
+      ctx.restore();
+      ctx.strokeStyle = BLACK; ctx.lineWidth = u; ctx.strokeRect(9 * u, 9 * u, w - 18 * u, h - 18 * u); ctx.strokeRect(u / 2, u / 2, w - u, h - u);
+    } else if (frame === 'sweater') {
+      [0, h - 20 * u].forEach(function (top) {
+        ctx.fillStyle = BLACK; ctx.fillRect(0, top, w, 20 * u);
+        ctx.strokeStyle = WHITE; ctx.lineWidth = 2 * u; ctx.beginPath();
+        for (x = 0; x <= w; x += 8 * u) ctx.lineTo(x, top + ((x / (8 * u)) % 2 ? 5 : 13) * u);
+        ctx.stroke();
+        ctx.fillStyle = LIGHT;
+        for (x = 8 * u; x < w; x += 16 * u) { ctx.fillRect(x - 1.5 * u, top + 14.5 * u, 3 * u, 3 * u); ctx.fillRect(x + 6.5 * u, top + 1.5 * u, 3 * u, 3 * u); }
+        ctx.fillStyle = WHITE; ctx.fillRect(0, top + (top ? 0 : 19) * u, w, u);
+      });
+    } else if (frame === 'holly') {
+      edges(ctx, w, h, 5 * u, 5 * u, 5 * u, 5 * u, WHITE);
+      ctx.strokeStyle = BLACK; ctx.lineWidth = u; ctx.strokeRect(5 * u, 5 * u, w - 10 * u, h - 10 * u);
+      sprig(ctx, 15 * u, 13 * u, u * 0.5, 0.6); sprig(ctx, w - 15 * u, 13 * u, u * 0.5, -0.6);
+      sprig(ctx, 15 * u, h - 13 * u, u * 0.5, -0.6); sprig(ctx, w - 15 * u, h - 13 * u, u * 0.5, 0.6);
+    } else if (frame === 'naughty') {
+      edges(ctx, w, h, 5 * u, 28 * u, 5 * u, 22 * u, WHITE);
+      ctx.strokeStyle = BLACK; ctx.lineWidth = 2 * u; ctx.strokeRect(u, u, w - 2 * u, h - 2 * u);
+      label(ctx, 'NAUGHTY LIST', w / 2, 15 * u, 20 * u, w - 16 * u, BLACK);
+      label(ctx, 'COAL DELIVERY PENDING', w / 2, h - 11 * u, 10 * u, w - 16 * u, BLACK);
+    } else if (frame === 'nice') {
+      edges(ctx, w, h, 0, 0, 0, 20 * u, BLACK);
+      label(ctx, 'OFFICIALLY ON THE NICE LIST', w / 2, h - 10 * u, 10 * u, w - 10 * u, WHITE);
+      ctx.save(); ctx.translate(w - 30 * u, 20 * u); ctx.rotate(0.22);
+      ctx.fillStyle = WHITE; ctx.fillRect(-24 * u, -10 * u, 48 * u, 20 * u);
+      ctx.strokeStyle = BLACK; ctx.lineWidth = 2 * u; ctx.strokeRect(-22 * u, -8 * u, 44 * u, 16 * u);
+      label(ctx, 'SANTA OK', 0, 0.5 * u, 9 * u, 40 * u, BLACK);
+      ctx.restore();
+    } else if (frame === 'npnews') {
+      ctx.fillStyle = BLACK; ctx.fillRect(0, h - 34 * u, w, 14 * u);
+      ctx.fillStyle = WHITE; ctx.fillRect(0, h - 20 * u, w, 20 * u);
+      label(ctx, 'NORTH POLE NEWS', w / 2, h - 27 * u, 10 * u, w - 10 * u, WHITE);
+      label(ctx, 'CAUGHT UNDER THE MISTLETOE', w / 2, h - 10 * u, 9 * u, w - 8 * u, BLACK);
+      ctx.fillStyle = BLACK; ctx.fillRect(5 * u, 5 * u, 30 * u, 13 * u);
+      label(ctx, 'LIVE', 20 * u, 11.5 * u, 9 * u, 26 * u, WHITE);
+    } else if (frame === 'tag') {
+      ctx.fillStyle = WHITE; ctx.fillRect(0, h - 26 * u, w, 26 * u);
+      ctx.fillStyle = BLACK; ctx.fillRect(0, h - 27 * u, w, 1.5 * u);
+      ctx.beginPath(); ctx.arc(10 * u, h - 13 * u, 3.5 * u, 0, 7); ctx.fill();
+      label(ctx, 'TO: EVERYONE', w / 2 + 6 * u, h - 18 * u, 10 * u, w - 34 * u, BLACK);
+      label(ctx, 'FROM: SANTA (PROBABLY)', w / 2 + 6 * u, h - 7 * u, 8 * u, w - 34 * u, DARK);
     }
+  }
+
+  // Holly: two leaves and three berries. Used by frames and as a prop.
+  function leaf(c) {
+    c.beginPath(); c.moveTo(0, 0);
+    for (var i = 0; i < 4; i++) c.quadraticCurveTo(5 + i * 11, -17, 11 + i * 11, -5);
+    c.lineTo(48, 0);
+    for (i = 3; i >= 0; i--) c.quadraticCurveTo(5 + i * 11, 17, i * 11, i ? 5 : 0);
+    c.closePath();
+    c.fillStyle = DARK; c.fill(); c.lineWidth = 3; c.strokeStyle = BLACK; c.lineJoin = 'round'; c.stroke();
+    c.beginPath(); c.moveTo(4, 0); c.lineTo(42, 0); c.lineWidth = 1.5; c.stroke();
+  }
+  function sprig(c, x, y, k, turn) {
+    c.save(); c.translate(x, y); c.scale(k, k); c.rotate(turn || 0);
+    c.save(); c.rotate(-0.45); leaf(c); c.restore();
+    c.save(); c.rotate(Math.PI + 0.45); leaf(c); c.restore();
+    [[0, -7], [-6, 4], [6, 4]].forEach(function (b) { c.beginPath(); c.arc(b[0], b[1], 6.5, 0, 7); c.fillStyle = WHITE; c.fill(); c.lineWidth = 3; c.strokeStyle = BLACK; c.stroke(); });
+    c.restore();
   }
 
   function drawItem(ctx, it, w, h, u) {
@@ -983,8 +1214,8 @@
         else if (j.trouble === 'missing') say(label + 'The printer is off or unplugged. Your photo is safe in line and prints when it is back.');
         else if (j.trouble || j.msg) say(label + 'The printer hiccuped. Your photo is safe in line while it tries again.');
         else if (!j.online) say(label + 'The printer is napping. Your photo is in line for when it wakes up.');
-        else if (j.position > 1) say(label + (j.position - 1) + ' ahead of you. Go mingle.');
-        else say(label + 'You are next. Act natural.');
+        else if (j.position > 1) say(label + (j.position - 1) + ' ahead of you. Go check on the cookies.');
+        else say(label + 'You are next. Look nice, not naughty.');
         return wait(1500).then(poll);
       });
     }
@@ -1138,7 +1369,7 @@
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(small, pad, pad, W * s, rows * s);
       ctx.fillStyle = '#5f6354'; ctx.font = '700 22px ui-monospace, Menlo, monospace'; ctx.textAlign = 'center';
-      ctx.fillText('PARTY PRINT', big.width / 2, big.height - pad * 0.9);
+      ctx.fillText('CHRISTMAS 2026', big.width / 2, big.height - pad * 0.9);
       big.toBlob(function (blob) {
         var name = 'party-print-' + id + '.png';
         var file = null;
@@ -1173,7 +1404,7 @@
       known = keep;
       $('nobody').classList.toggle('hide', photos.length > 0);
       $('getall').classList.toggle('hide', !photos.length);
-      $('galhead').textContent = photos.length ? 'MASTERPIECES (' + photos.length + ')' : 'MASTERPIECES';
+      $('galhead').textContent = photos.length ? 'THE NICE LIST (' + photos.length + ')' : 'THE NICE LIST';
     }).catch(function () {});
   }
 
@@ -1211,6 +1442,16 @@
       })
       .catch(function (err) { $('signerr').textContent = err.message || 'That did not work. Try again.'; });
   });
+
+  // ---------- snow ----------
+  (function () {
+    var html = '';
+    for (var i = 0; i < 26; i++) {
+      html += '<i style="--x:' + (Math.random() * 100).toFixed(1) + '%;--s:' + (3 + Math.random() * 5).toFixed(1) + 'px;--t:' + (7 + Math.random() * 9).toFixed(1) +
+        's;--d:-' + (Math.random() * 16).toFixed(1) + 's;--w:' + (Math.random() * 60 - 30).toFixed(0) + 'px"></i>';
+    }
+    $('snow').innerHTML = html;
+  })();
 
   // ---------- wiring ----------
 
