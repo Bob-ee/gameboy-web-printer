@@ -118,7 +118,9 @@ static void pollRelay() {
     lastReady = ready;
   }
   HTTPClient http;
-  http.begin(String(SERVER_URL) + "/device/next?key=" + DEVICE_KEY + "&ready=" + ready);
+  // The extras (wifi signal, uptime, printer status byte) are only for the host's diagnostics page.
+  http.begin(String(SERVER_URL) + "/device/next?key=" + DEVICE_KEY + "&ready=" + ready +
+             "&rssi=" + WiFi.RSSI() + "&up=" + (millis() / 1000) + "&st=" + st);
   http.setTimeout(35000);
   const char* wanted[] = {"X-Job-Id", "X-Exposure", "X-Demo"};
   http.collectHeaders(wanted, 3);
