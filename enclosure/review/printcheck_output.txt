@@ -1,0 +1,18 @@
+== backpack3-body.stl
+  total unsupported 0 mm2 in 0 patches; of which not bridgeable 0 mm2
+  first layer (z=0.1): area 1014 mm2, bounds [0.2, 0.0, 41.7, 34.0], height 81.7 -> height/min footprint 2.4
+== backpack3-lid.stl
+  z  12.30  unsupported  385.2 mm2  bridgeable  37% (longest span 24.4)  cantilever  242.3 mm2  bounds(stl x0,y0,x1,y1) [4.5, 1.7, 26.2, 22.7]
+  z  35.90  unsupported    3.2 mm2  bridgeable   6% (longest span  0.9)  cantilever    3.0 mm2  bounds(stl x0,y0,x1,y1) [15.8, 23.0, 23.8, 23.3]
+  z  60.90  unsupported   13.4 mm2  bridgeable 100% (longest span  8.7)  cantilever    0.0 mm2  bounds(stl x0,y0,x1,y1) [15.6, 21.1, 24.0, 22.7]
+  z  64.10  unsupported   13.4 mm2  bridgeable 100% (longest span  8.7)  cantilever    0.0 mm2  bounds(stl x0,y0,x1,y1) [15.6, 21.1, 24.0, 22.7]
+  z  67.50  unsupported   13.4 mm2  bridgeable 100% (longest span  8.7)  cantilever    0.0 mm2  bounds(stl x0,y0,x1,y1) [15.6, 21.1, 24.0, 22.7]
+  z  70.50  unsupported   23.2 mm2  bridgeable  66% (longest span 17.9)  cantilever    7.9 mm2  bounds(stl x0,y0,x1,y1) [10.8, 21.1, 28.8, 23.3]
+  z  73.70  unsupported   13.4 mm2  bridgeable 100% (longest span  8.7)  cantilever    0.0 mm2  bounds(stl x0,y0,x1,y1) [15.6, 21.1, 24.0, 22.7]
+  total unsupported 468 mm2 in 9 patches; of which not bridgeable 253 mm2
+  first layer (z=0.1): area 173 mm2, bounds [1.2, 0.3, 34.4, 39.2], height 79.7 -> height/min footprint 2.4
+== backpack3-feel-test.stl
+  z  12.30  unsupported  387.3 mm2  bridgeable  38% (longest span 24.2)  cantilever  241.3 mm2  bounds(stl x0,y0,x1,y1) [4.6, 1.7, 26.3, 23.4]
+  z  77.90  unsupported  286.0 mm2  bridgeable 100% (longest span 25.8)  cantilever    0.0 mm2  bounds(stl x0,y0,x1,y1) [7.3, 23.0, 32.6, 36.2]
+  total unsupported 673 mm2 in 2 patches; of which not bridgeable 241 mm2
+  first layer (z=0.1): area 534 mm2, bounds [0.0, 0.3, 34.5, 60.3], height 81.7 -> height/min footprint 2.4

@@ -1,0 +1,19 @@
+{
+ "file": "gbc-back-heightmap.npy",
+ "shape_rows_cols": [
+  268,
+  160
+ ],
+ "spacing_mm": 0.5,
+ "value": "mm that the outer back surface stands proud of the back shell seam plane (plane fitted to the top of the outer wall); NaN = no surface (outside the outline, cartridge slot opening, strap hole)",
+ "axes": "array[row, col]; row -> Y = (row + 0.5) * 0.5 mm down from the console top edge; col -> X = -40 + (col + 0.5) * 0.5 mm across, 0 = console centre, +X = link-port/volume side (right-hand side when looking at the back, top up) = backpack.py design frame",
+ "cell_value": "outermost (max) of four 0.25 mm samples of the scan mesh inside each 0.5 mm cell",
+ "origin_first_cell_centre_mm": {
+  "X": -39.75,
+  "Y": 0.25
+ },
+ "flat_back_level_mm": 15.012,
+ "source_file": "gbc-back-heightmap-source.npy: 0 = no surface, 1 = measured (scan), 2 = ESTIMATED battery door",
+ "battery_door_estimate": "The scan has no battery door. Door cells (X -30.0..30.0, Y 73.0..113.0) are filled with the longitudinal profile measured on the shell crests either side of the opening (|X| 30.2-31.2), extruded straight across. Justified by the shell just above and below the door being flat across the width to ~0.1 mm, and by the carrying-box floor being a pure extrusion of the same shape. The carrying-box hump is 0.32 mm taller than the scanned crests, so the real door may stand up to ~0.3-0.5 mm proud of this estimate; door ribs/latch detail unknown.",
+ "scan_levelling": "seam plane y = -0.00826 x + -0.01009 z + 20.423 in BackScanQuad.obj coordinates; X = -(x - 0.794), Y = z - (-64.947)"
+}
