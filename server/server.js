@@ -12,6 +12,8 @@ const crypto = require('crypto');
 const PORT = Number(process.env.PORT) || 8790;
 const HOST = process.env.HOST || '0.0.0.0'; // the ESP32 reaches this over the LAN
 const GUEST_KEY = process.env.GUEST_KEY || '';
+// The host's own code: everything a guest gets, plus the host panel. Leave unset for no host mode.
+let HOST_KEY = (process.env.HOST_KEY || '').trim();
 const DEVICE_KEY = process.env.DEVICE_KEY || '';
 const MAX_ROWS = Number(process.env.MAX_ROWS) || 1152; // 8 Game Boy frames per job
 const MAX_QUEUE = Number(process.env.MAX_QUEUE) || 10;
@@ -22,6 +24,11 @@ if (!GUEST_KEY || !DEVICE_KEY) {
   process.exit(1);
 }
 
+if (HOST_KEY && HOST_KEY.toUpperCase() === GUEST_KEY.toUpperCase()) {
+  console.error('HOST_KEY is the same as GUEST_KEY, so every guest would be a host. Host mode is off until they differ.');
+  HOST_KEY = '';
+}
+
 const WIDTH = 160;
 const BYTES_PER_ROW = 40;
 const BAND_BYTES = 640;
@@ -30,7 +37,8 @@ const PRINT_TIMEOUT_MS = 5 * 60 * 1000;
 const KEEP_FINISHED_MS = 10 * 60 * 1000;
 const PAGE = path.join(__dirname, 'public', 'index.html');
 // Demo printer: pretends to print whenever the real ESP32 is not connected.
-const DEMO = process.env.DEMO_PRINTER === '1';
+// DEMO_PRINTER=1 only sets how it starts; the host can switch it while the relay runs.
+let demo = process.env.DEMO_PRINTER === '1';
 const GALLERY_DIR = process.env.GALLERY_DIR || path.join(__dirname, 'gallery');
 const GALLERY_MAX = Number(process.env.GALLERY_MAX) || 200;
 // Waiting and in-progress prints are kept on disk so a relay or printer restart loses nothing.
@@ -48,6 +56,18 @@ const jobs = new Map(); // id -> job
 const queue = []; // ids waiting for the printer
 let waiter = null; // the ESP32's parked long-poll
 let deviceLastSeen = Date.now(); // assume the ESP32 is about to reconnect, so the demo printer waits a minute after a restart
+let deviceEverSeen = false; // the line above is a white lie; this one is for the host's diagnostics
+const bridge = { rssi: null, up: null, st: null, ip: '' }; // what the printer bridge last said about itself
+const gameboy = { seen: 0, rssi: null, up: null, ip: '' }; // the second ESP32, the one a real Game Boy prints to
+let paused = false; // the host can stop jobs going to the printer; photos keep queueing
+const STARTED = Date.now();
+const counts = { queued: 0, printed: 0, failed: 0 }; // since the relay started
+const events = []; // the last few things that happened, for the host panel
+const EVENTS_MAX = 30;
+function logEvent(text) {
+  events.push({ t: Date.now(), text });
+  if (events.length > EVENTS_MAX) events.shift();
+}
 let printerAnswering = true; // what the ESP32 last said about the printer on its cable
 let trouble = ''; // why the last print failed; cleared by the next good print
 let holdUntil = 0; // after a failed print, pause before trying the printer again
@@ -57,22 +77,21 @@ const WRONG_CODE_LIMIT = 10;
 const WRONG_CODE_WINDOW_MS = 10 * 60 * 1000;
 
 const deviceOnline = () => Date.now() - deviceLastSeen < 60000;
-const printerOnline = () => DEMO || deviceOnline();
+const printerOnline = () => demo || deviceOnline();
 
-if (DEMO) {
-  let demoBusy = false;
-  setInterval(() => {
-    if (demoBusy || deviceOnline() || !jobReady()) return;
-    const job = takeNext();
-    demoBusy = true;
-    const rows = job.tiles.length / BYTES_PER_ROW;
-    console.log(`job ${job.id} demo-printing ${rows} rows`);
-    setTimeout(() => {
-      demoBusy = false;
-      if (job.state === 'printing') finishJob(job);
-    }, 2000 + (rows / 144) * 2500); // roughly the pace of the real printer
-  }, 500).unref();
-}
+// Always ticking, but only does anything while the demo printer is switched on.
+let demoBusy = false;
+setInterval(() => {
+  if (!demo || demoBusy || deviceOnline() || !jobReady()) return;
+  const job = takeNext();
+  demoBusy = true;
+  const rows = job.tiles.length / BYTES_PER_ROW;
+  console.log(`job ${job.id} demo-printing ${rows} rows`);
+  setTimeout(() => {
+    demoBusy = false;
+    if (job.state === 'printing') finishJob(job);
+  }, 2000 + (rows / 144) * 2500); // roughly the pace of the real printer
+}, 500).unref();
 
 function sameKey(given, expected) {
   const a = Buffer.from(String(given || ''));
@@ -84,6 +103,17 @@ function sameKey(given, expected) {
 function guestKeyOk(given) {
   return sameKey(String(given || '').trim().toUpperCase(), GUEST_KEY.toUpperCase());
 }
+function hostKeyOk(given) {
+  return !!HOST_KEY && sameKey(String(given || '').trim().toUpperCase(), HOST_KEY.toUpperCase());
+}
+
+// A whole number from the query string, or null when it is missing or silly.
+function numFrom(url, name, lo, hi) {
+  const raw = url.searchParams.get(name);
+  const n = raw === null || raw === '' ? NaN : Number(raw);
+  return Number.isFinite(n) && n >= lo && n <= hi ? Math.round(n) : null;
+}
+const lanIp = (req) => String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
 
 function send(res, code, body, headers = {}) {
   const isBuf = Buffer.isBuffer(body);
@@ -316,15 +346,66 @@ async function galleryZip() {
 
 const csvCell = (v) => `"${String(v).replace(/"/g, '""')}"`;
 
+// One line of the guests file back into its cells (the reverse of csvCell).
+function csvLine(line) {
+  const cells = [];
+  const re = /"((?:[^"]|"")*)"|([^,]*)/y;
+  let i = 0;
+  while (i <= line.length) {
+    re.lastIndex = i;
+    const m = re.exec(line);
+    cells.push(m[1] !== undefined ? m[1].replace(/""/g, '"') : m[2]);
+    i = re.lastIndex + 1; // skip the comma
+  }
+  return cells;
+}
+
+async function readGuests() {
+  let text;
+  try {
+    text = await fs.promises.readFile(GUESTS_FILE, 'utf8');
+  } catch {
+    return [];
+  }
+  return text.split('\n').slice(1).filter((l) => l.trim()).map((l) => {
+    const c = csvLine(l.replace(/\r$/, ''));
+    return { when: c[0] || '', name: c[1] || '', phone: c[2] || '' };
+  });
+}
+
+// The host's test page: four grey bars, a checkerboard and a fine dither, one Game Boy screen tall.
+function testPage() {
+  const rows = 144;
+  const tiles = Buffer.alloc(rows * BYTES_PER_ROW);
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < WIDTH; x++) {
+      let shade;
+      if (y < 96) shade = Math.floor(x / 40);
+      else if (y < 120) shade = (((x >> 3) + (y >> 3)) & 1) * 3;
+      else shade = ((x + y) & 1) * 3;
+      if (x === 0 || x === WIDTH - 1 || y === 0 || y === rows - 1) shade = 3;
+      const off = ((y >> 3) * 20 + (x >> 3)) * 16 + (y & 7) * 2;
+      const mask = 0x80 >> (x & 7);
+      if (shade & 1) tiles[off] |= mask;
+      if (shade & 2) tiles[off + 1] |= mask;
+    }
+  }
+  return tiles;
+}
+
 // ---- queue ----
 
-function enqueue(req, tiles, exposure, showInGallery = true) {
+// source says where the picture came from (web, share, reprint, gameboy, host), for the host's queue view.
+// The Game Boy and the host skip the queue limit and the per-phone pause: they are not guests' phones.
+function enqueue(req, tiles, exposure, source, showInGallery = true) {
   const ip = clientIp(req);
   const now = Date.now();
-  if (queue.length >= MAX_QUEUE) return { code: 429, error: 'The print queue is full. Try again in a minute.' };
-  if (now - (lastSubmit.get(ip) || 0) < RATE_MS) return { code: 429, error: 'Slow down a little, then try again.' };
-  lastSubmit.set(ip, now);
-  const job = { id: crypto.randomBytes(6).toString('hex'), tiles, exposure, tries: 0, state: 'queued', msg: '', updated: now };
+  if (source !== 'gameboy' && source !== 'host') {
+    if (queue.length >= MAX_QUEUE) return { code: 429, error: 'The print queue is full. Try again in a minute.' };
+    if (now - (lastSubmit.get(ip) || 0) < RATE_MS) return { code: 429, error: 'Slow down a little, then try again.' };
+    lastSubmit.set(ip, now);
+  }
+  const job = { id: crypto.randomBytes(6).toString('hex'), tiles, exposure, source, tries: 0, state: 'queued', msg: '', created: now, updated: now };
   try {
     fs.writeFileSync(queueFile(job.id), tiles);
   } catch (e) {
@@ -334,20 +415,27 @@ function enqueue(req, tiles, exposure, showInGallery = true) {
   queue.push(job.id);
   saveQueue();
   if (showInGallery) addToGallery(job.id, tiles);
-  console.log(`job ${job.id} queued: ${tiles.length / BYTES_PER_ROW} rows from ${ip}`);
+  counts.queued += 1;
+  logEvent(`queued ${job.id.slice(0, 4)} (${source}, ${tiles.length / BYTES_PER_ROW} rows)`);
+  console.log(`job ${job.id} queued: ${tiles.length / BYTES_PER_ROW} rows from ${ip} (${source})`);
+  wakeWaiter();
+  return { code: 200, id: job.id, position: queue.length };
+}
+
+// Nudge the ESP32's parked poll when there is something it may have.
+function wakeWaiter() {
   if (waiter && jobReady()) {
     const w = waiter;
     waiter = null;
     w();
   }
-  return { code: 200, id: job.id, position: queue.length };
 }
 
 const queueFile = (id) => path.join(QUEUE_DIR, `${id}.gbp`);
 
 function saveQueue() {
   const printing = [...jobs.values()].filter((j) => j.state === 'printing').map((j) => j.id);
-  const list = printing.concat(queue).map((id) => ({ id, exposure: jobs.get(id).exposure, tries: jobs.get(id).tries }));
+  const list = printing.concat(queue).map((id) => ({ id, exposure: jobs.get(id).exposure, tries: jobs.get(id).tries, source: jobs.get(id).source, created: jobs.get(id).created }));
   try {
     fs.writeFileSync(path.join(QUEUE_DIR, 'queue.json.tmp'), JSON.stringify(list));
     fs.renameSync(path.join(QUEUE_DIR, 'queue.json.tmp'), path.join(QUEUE_DIR, 'queue.json'));
@@ -368,7 +456,8 @@ try {
       continue;
     }
     if (!tiles.length || tiles.length % BAND_BYTES !== 0) continue;
-    jobs.set(e.id, { id: e.id, tiles, exposure: Number(e.exposure) || 64, tries: Number(e.tries) || 0, state: 'queued', msg: '', updated: Date.now() });
+    const source = /^[a-z]{1,12}$/.test(String(e.source)) ? e.source : 'web';
+    jobs.set(e.id, { id: e.id, tiles, exposure: Number(e.exposure) || 64, source, tries: Number(e.tries) || 0, state: 'queued', msg: '', created: Number(e.created) || Date.now(), updated: Date.now() });
     queue.push(e.id);
   }
   if (queue.length) console.log(`restored ${queue.length} waiting print(s) from disk`);
@@ -380,7 +469,7 @@ for (const name of fs.readdirSync(QUEUE_DIR)) {
   if (m && !jobs.has(m[1])) fs.unlink(path.join(QUEUE_DIR, name), () => {}); // leftovers
 }
 
-const jobReady = () => queue.length > 0 && Date.now() >= holdUntil;
+const jobReady = () => queue.length > 0 && !paused && Date.now() >= holdUntil;
 
 function takeNext() {
   const job = jobs.get(queue.shift());
@@ -399,7 +488,20 @@ function finishJob(job) {
   job.tiles = null;
   fs.unlink(queueFile(job.id), () => {});
   saveQueue();
+  counts.printed += 1;
+  logEvent(`printed ${job.id.slice(0, 4)}`);
   console.log(`job ${job.id} done`);
+}
+
+// The host took a waiting print out of line. It stays tracked for a while so its sender's page can say so.
+function cancelJob(job) {
+  const i = queue.indexOf(job.id);
+  if (i >= 0) queue.splice(i, 1);
+  job.state = 'error';
+  job.msg = 'The host took this print out of the line.';
+  job.updated = Date.now();
+  job.tiles = null;
+  fs.unlink(queueFile(job.id), () => {});
 }
 
 // A failed print goes back to the front of the line, up to MAX_TRIES attempts.
@@ -409,6 +511,8 @@ function failJob(job, msg) {
   if (!missing) job.tries += 1;
   trouble = missing ? 'missing' : 'error';
   job.updated = Date.now();
+  counts.failed += 1;
+  logEvent(`failed ${job.id.slice(0, 4)}${job.tries >= MAX_TRIES ? ' for good' : ', back in line'}: ${String(msg).slice(0, 80)}`);
   if (job.tries >= MAX_TRIES) {
     job.state = 'error';
     job.msg = msg;
@@ -426,17 +530,11 @@ function failJob(job, msg) {
 }
 
 // Wake the ESP32's parked poll once the pause after a failure is over.
-setInterval(() => {
-  if (waiter && jobReady()) {
-    const w = waiter;
-    waiter = null;
-    w();
-  }
-}, 1000).unref();
+setInterval(wakeWaiter, 1000).unref();
 
 function handOut(res) {
   const job = takeNext();
-  send(res, 200, job.tiles, { 'X-Job-Id': job.id, 'X-Exposure': String(job.exposure), 'X-Demo': DEMO && !printerAnswering ? '1' : '0' });
+  send(res, 200, job.tiles, { 'X-Job-Id': job.id, 'X-Exposure': String(job.exposure), 'X-Demo': demo && !printerAnswering ? '1' : '0' });
 }
 
 setInterval(() => {
@@ -468,17 +566,30 @@ async function handle(req, res) {
     if (req.headers['cf-connecting-ip'] || req.headers['cf-ray'] || !sameKey(url.searchParams.get('key'), DEVICE_KEY)) {
       return send(res, 404, 'not found');
     }
-    deviceLastSeen = Date.now();
+    // Only the printer bridge's own two calls count as "the printer bridge is online".
+    // The Game Boy bridge uses this same door and must not make the printer look alive.
+    if (p === '/device/next' || p === '/device/done') {
+      if (!deviceEverSeen || !deviceOnline()) logEvent('printer bridge connected');
+      deviceLastSeen = Date.now();
+      deviceEverSeen = true;
+      bridge.ip = lanIp(req);
+    }
 
     if (req.method === 'GET' && p === '/device/next') {
+      // Optional extras from the bridge, kept for the host's diagnostics.
+      bridge.rssi = numFrom(url, 'rssi', -200, 0);
+      bridge.up = numFrom(url, 'up', 0, 1e9);
+      bridge.st = numFrom(url, 'st', 0, 255);
       // A job still marked printing means the ESP32 restarted mid-print.
       for (const job of [...jobs.values()]) {
         if (job.state === 'printing') failJob(job, 'The printer bridge restarted during this print.');
       }
       // The ESP32 says whether a printer answered it. With none attached, keep the photos here.
-      printerAnswering = url.searchParams.get('ready') !== '0';
+      const answering = url.searchParams.get('ready') !== '0';
+      if (answering !== printerAnswering) logEvent(answering ? 'printer is answering' : 'printer stopped answering');
+      printerAnswering = answering;
       // With the demo printer on, the job still goes to the ESP32, which pretends to print it.
-      if (!printerAnswering && !DEMO) {
+      if (!printerAnswering && !demo) {
         trouble = 'missing';
         const t = setTimeout(() => send(res, 204, ''), 5000);
         req.on('close', () => clearTimeout(t));
@@ -494,7 +605,8 @@ async function handle(req, res) {
       waiter = () => {
         clearTimeout(timer);
         if (res.writableEnded || res.destroyed) return;
-        if (jobReady()) handOut(res);
+        // The demo printer may have been switched off while this poll was parked with no printer attached.
+        if (jobReady() && (printerAnswering || demo)) handOut(res);
         else send(res, 204, '');
       };
       const mine = waiter;
@@ -513,6 +625,36 @@ async function handle(req, res) {
       }
       return send(res, 200, { ok: true });
     }
+
+    // A photo straight from a real Game Boy Camera, already in the printer's own format.
+    if (req.method === 'POST' && p === '/device/photo') {
+      let tiles;
+      try {
+        tiles = await readBody(req, MAX_ROWS * BYTES_PER_ROW);
+      } catch (e) {
+        if (e.code !== 413) throw e;
+        tiles = null;
+      }
+      if (!tiles || !tiles.length || tiles.length % BAND_BYTES !== 0) {
+        return send(res, 400, { error: 'That is not a size the printer accepts.' });
+      }
+      gameboy.seen = Date.now();
+      gameboy.ip = lanIp(req);
+      const r = enqueue(req, tiles, exposureFrom(url), 'gameboy');
+      return send(res, r.code, r.code === 200 ? { ok: true, id: r.id } : r);
+    }
+
+    // "Still here" from the Game Boy bridge.
+    if (req.method === 'GET' && p === '/device/ping') {
+      if (url.searchParams.get('who') === 'gameboy') {
+        if (Date.now() - gameboy.seen > 60000) logEvent('Game Boy bridge checked in');
+        gameboy.seen = Date.now();
+        gameboy.ip = lanIp(req);
+        gameboy.rssi = numFrom(url, 'rssi', -200, 0);
+        gameboy.up = numFrom(url, 'up', 0, 1e9);
+      }
+      return send(res, 200, { ok: true });
+    }
     return send(res, 404, 'not found');
   }
 
@@ -525,19 +667,99 @@ async function handle(req, res) {
       return send(res, 429, { error: 'Too many wrong codes. Try again in a few minutes.' });
     }
     if (!url.searchParams.get('k')) return send(res, 403, { error: 'Enter the code on the printer.' }); // no guess made
-    if (!guestKeyOk(url.searchParams.get('k'))) {
+    const isHost = hostKeyOk(url.searchParams.get('k'));
+    if (!isHost && !guestKeyOk(url.searchParams.get('k'))) {
       wrongCodes.set(ip, { count: (wrong ? wrong.count : 0) + 1, until: wrong ? wrong.until : now + WRONG_CODE_WINDOW_MS });
       return send(res, 403, { error: 'That code is not right. Check the code on the printer.' });
     }
 
     if (req.method === 'GET' && p === '/api/info') {
-      return send(res, 200, { online: printerOnline(), demo: DEMO && (!deviceOnline() || !printerAnswering), trouble: deviceOnline() ? trouble : '', queued: queue.length, maxRows: MAX_ROWS });
+      return send(res, 200, { online: printerOnline(), demo: demo && (!deviceOnline() || !printerAnswering), trouble: deviceOnline() ? trouble : '', queued: queue.length, maxRows: MAX_ROWS, paused, host: isHost });
+    }
+
+    // ---- host only: controls and diagnostics ----
+    if (p.startsWith('/api/host/')) {
+      if (!isHost) return send(res, 403, { error: 'That part is for the host.' });
+      const on = url.searchParams.get('on') === '1';
+      const secs = (t) => Math.round((now - t) / 1000);
+
+      if (req.method === 'GET' && p === '/api/host/status') {
+        const printing = [...jobs.values()].filter((j) => j.state === 'printing').map((j) => j.id);
+        return send(res, 200, {
+          uptime: secs(STARTED),
+          demo,
+          paused,
+          trouble,
+          printer: { online: deviceOnline() && deviceEverSeen, lastSeen: deviceEverSeen ? secs(deviceLastSeen) : null, answering: printerAnswering, rssi: bridge.rssi, up: bridge.up, st: bridge.st, ip: bridge.ip },
+          gameboy: { lastSeen: gameboy.seen ? secs(gameboy.seen) : null, rssi: gameboy.rssi, up: gameboy.up, ip: gameboy.ip },
+          queue: printing.concat(queue).map((id) => {
+            const j = jobs.get(id);
+            return { id, state: j.state, rows: j.tiles ? j.tiles.length / BYTES_PER_ROW : 0, tries: j.tries, msg: j.msg, source: j.source, age: secs(j.created) };
+          }),
+          counts,
+          photos: gallery.length,
+          signups: (await readGuests()).length,
+          events: events.slice().reverse(),
+        });
+      }
+
+      if (req.method === 'POST' && p === '/api/host/pause') {
+        if (paused !== on) logEvent(on ? 'paused by the host' : 'resumed by the host');
+        paused = on;
+        wakeWaiter();
+        return send(res, 200, { ok: true, paused });
+      }
+
+      if (req.method === 'POST' && p === '/api/host/demo') {
+        if (demo !== on) logEvent(on ? 'demo printer switched on' : 'demo printer switched off');
+        demo = on;
+        return send(res, 200, { ok: true, demo });
+      }
+
+      if (req.method === 'POST' && p === '/api/host/test') {
+        const r = enqueue(req, testPage(), exposureFrom(url), 'host', false);
+        return send(res, r.code, r);
+      }
+
+      const cm = p.match(/^\/api\/host\/cancel\/([0-9a-f]+)$/);
+      if (req.method === 'POST' && cm) {
+        const job = jobs.get(cm[1]);
+        if (job && job.state === 'printing') return send(res, 409, { error: 'That one is already printing. Too late.' });
+        if (!job || !queue.includes(job.id)) return send(res, 404, { error: 'That print is not in line any more.' });
+        cancelJob(job);
+        saveQueue();
+        logEvent(`cancelled ${job.id.slice(0, 4)}`);
+        return send(res, 200, { ok: true });
+      }
+
+      if (req.method === 'POST' && p === '/api/host/clear') {
+        const waiting = queue.map((id) => jobs.get(id));
+        waiting.forEach(cancelJob);
+        saveQueue();
+        if (waiting.length) logEvent(`queue cleared (${waiting.length} removed)`);
+        return send(res, 200, { ok: true, removed: waiting.length });
+      }
+
+      const xm = p.match(/^\/api\/host\/remove\/([0-9a-f]+)$/);
+      if (req.method === 'POST' && xm) {
+        const i = gallery.findIndex((x) => x.id === xm[1]);
+        if (i < 0) return send(res, 404, { error: 'That photo is gone.' });
+        const [g] = gallery.splice(i, 1);
+        fs.unlink(galleryFile(g), () => {});
+        logEvent(`photo ${g.id.slice(0, 4)} removed from the gallery`);
+        return send(res, 200, { ok: true });
+      }
+
+      if (req.method === 'GET' && p === '/api/host/guests') {
+        return send(res, 200, { guests: await readGuests() });
+      }
+      return send(res, 404, 'not found');
     }
 
     if (req.method === 'POST' && p === '/api/print') {
       const tiles = await readBody(req, MAX_ROWS * BYTES_PER_ROW);
       if (!tiles.length || tiles.length % BAND_BYTES !== 0) return send(res, 400, { error: 'That image is not a size the printer accepts.' });
-      const r = enqueue(req, tiles, exposureFrom(url), url.searchParams.get('gallery') !== '0');
+      const r = enqueue(req, tiles, exposureFrom(url), 'web', url.searchParams.get('gallery') !== '0');
       return send(res, r.code, r);
     }
 
@@ -549,7 +771,7 @@ async function handle(req, res) {
       } catch (e) {
         return send(res, e.code || 400, { error: e.code ? e.message : 'Could not read that image. Send a JPEG or PNG.' });
       }
-      const r = enqueue(req, tiles, exposureFrom(url));
+      const r = enqueue(req, tiles, exposureFrom(url), 'share');
       return send(res, r.code, r);
     }
 
@@ -594,7 +816,7 @@ async function handle(req, res) {
     if (req.method === 'POST' && rm) {
       const g = gallery.find((x) => x.id === rm[1]);
       if (!g) return send(res, 404, { error: 'That photo is gone.' });
-      const r = enqueue(req, await fs.promises.readFile(galleryFile(g)), exposureFrom(url), false);
+      const r = enqueue(req, await fs.promises.readFile(galleryFile(g)), exposureFrom(url), 'reprint', false);
       return send(res, r.code, r);
     }
 
@@ -603,7 +825,7 @@ async function handle(req, res) {
       const job = jobs.get(m[1]);
       if (!job) return send(res, 404, { error: 'That print is no longer tracked.' });
       const ahead = queue.indexOf(job.id);
-      return send(res, 200, { state: job.state, msg: job.msg, tries: job.tries, trouble: deviceOnline() ? trouble : '', position: ahead + 1, online: printerOnline() });
+      return send(res, 200, { state: job.state, msg: job.msg, tries: job.tries, trouble: deviceOnline() ? trouble : '', position: ahead + 1, online: printerOnline(), paused });
     }
   }
 

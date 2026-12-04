@@ -132,6 +132,47 @@
   #signform input { width: 100%; font: inherit; font-size: 16px; padding: 11px; border: 2px solid var(--lcd-dark); border-radius: 10px; margin-bottom: 12px; background: #fff; color: var(--ink); }
   #signerr { color: #b3261e !important; min-height: 18px; }
 
+  /* ---- host panel: only shown to whoever came in with the host's code ---- */
+  #host { margin-top: 18px; padding: 12px; border-radius: 10px; background: var(--paper); box-shadow: inset 0 0 0 2px var(--lcd-dark); font-size: 13px; min-width: 0; }
+  #host h2 { font-size: 13px; letter-spacing: .12em; margin: 0 0 8px; }
+  #host h3 { font-size: 12px; letter-spacing: .1em; color: var(--muted); margin: 14px 0 2px; }
+  #host p { margin: 0 0 4px; overflow-wrap: anywhere; }
+  .hbtns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+  .hbtns button { padding: 11px 4px; font-size: 13px; min-width: 0; }
+  #host #hnote { min-height: 18px; margin: 8px 0 0; color: var(--muted); }
+  .hjob { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px dashed #0002; }
+  .hjob span { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+  .hjob button { flex: none; padding: 7px 10px; font-size: 12px; }
+  #host details { margin-top: 10px; border-top: 1px dashed #0002; }
+  #host summary { font-weight: 700; cursor: pointer; padding: 8px 0 6px; }
+  #host details p { color: var(--muted); }
+
+  /* ---- photo booth: one screen, no scrolling ---- */
+  body.boothing { overflow: hidden; }
+  #boothbox {
+    position: fixed; inset: 0; z-index: 12; background: var(--shell); display: flex; flex-direction: column; gap: 8px; overflow: hidden;
+    padding: calc(8px + env(safe-area-inset-top)) 12px calc(8px + env(safe-area-inset-bottom));
+  }
+  #bstage { flex: 1 1 0; min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  #bview { position: relative; flex: none; overflow: hidden; border-radius: 6px; background: #1f2a1a; box-shadow: 0 2px 0 #0002, 0 6px 16px #0002; }
+  #bvideo { display: block; width: 100%; height: 100%; object-fit: cover; }
+  #bvideo.mirror { transform: scaleX(-1); }   /* front camera looks like a mirror; the picture itself is not flipped */
+  #bcount {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none;
+    font-size: 120px; font-weight: 900; line-height: 1; color: #fff; text-shadow: 4px 4px 0 var(--ink);
+  }
+  #bflash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+  #bflash.go { animation: bflash .5s ease-out; }
+  @keyframes bflash { 0% { opacity: 1; } 100% { opacity: 0; } }
+  #bstrip { display: block; flex: none; background: #fff; box-shadow: 0 2px 0 #0002, 0 6px 16px #0003; }
+  #bthumbs { flex: none; display: flex; gap: 8px; justify-content: center; }
+  #bthumbs canvas { width: 60px; height: 54px; background: var(--paper); border-radius: 4px; box-shadow: inset 0 0 0 2px #0002; }
+  #bmsg { flex: none; margin: 0; }
+  #bfoot { flex: none; }
+  #bfoot .row { margin-top: 0; gap: 8px; }
+  #bfoot button { width: 100%; padding: 14px 4px; }
+  #bfoot .row button { font-size: 14px; }
+
   /* ---- editor: everything on one screen, no scrolling ---- */
   body.editing { padding: 0; overflow: hidden; }
   #editor {
@@ -203,8 +244,25 @@
         <label class="filebtn">Take photo<input id="cam" type="file" accept="image/*" capture="environment"></label>
         <label class="filebtn secondary">Choose photo<input id="pick" type="file" accept="image/*"></label>
       </div>
+      <button id="booth" class="secondary" type="button" style="width:100%;margin-top:10px">Photo booth (4 shots)</button>
 
       <div id="status" class="note hide" role="status" aria-live="polite"></div>
+
+      <section id="host" class="hide">
+        <h2>HOST CONTROLS</h2>
+        <div id="hread"><p>Asking the relay…</p></div>
+        <div class="hbtns">
+          <button id="hpause" type="button">Pause printing</button>
+          <button id="hdemo" class="secondary" type="button">Demo printer</button>
+          <button id="htest" class="secondary" type="button">Print test page</button>
+          <button id="hclear" class="secondary" type="button">Clear queue</button>
+        </div>
+        <p id="hnote" role="status" aria-live="polite"></p>
+        <h3>IN LINE</h3>
+        <div id="hqueue"></div>
+        <details><summary>Recent events</summary><div id="hevents"></div></details>
+        <details id="hguestsbox"><summary>Who downloaded the photos</summary><div id="hguests"></div></details>
+      </section>
 
       <section id="gallery">
         <h2 id="galhead">THE NICE LIST</h2>
@@ -286,7 +344,7 @@
   </section>
 </main>
 
-<div id="viewer" class="hide"><canvas id="full" width="160" height="144"></canvas><p><button id="save" class="alt" type="button">Save photo</button><button id="reprint" type="button">Print it again</button></p><p id="reprintNote"></p><p>Tap anywhere to close</p></div>
+<div id="viewer" class="hide"><canvas id="full" width="160" height="144"></canvas><p><button id="save" class="alt" type="button">Save photo</button><button id="reprint" type="button">Print it again</button><button id="remove" class="alt hide" type="button">Remove photo</button></p><p id="reprintNote"></p><p>Tap anywhere to close</p></div>
 
 <div id="signup" class="hide">
   <form id="signform">
@@ -299,6 +357,28 @@
     <p id="signerr"></p>
     <div class="row"><button id="signcancel" class="secondary" type="button">Never mind</button><button type="submit">Get the photos</button></div>
   </form>
+</div>
+
+<div id="boothbox" class="hide">
+  <div class="bar">
+    <button id="bclose" class="secondary" type="button" aria-label="Back">&larr;</button>
+    <h2>Photo booth</h2>
+    <button id="bflip" class="secondary" type="button">Flip</button>
+  </div>
+  <div id="bstage">
+    <div id="bview"><video id="bvideo" playsinline muted autoplay></video><div id="bcount" aria-live="assertive"></div><div id="bflash"></div></div>
+    <canvas id="bstrip" class="hide" width="320" height="1280"></canvas>
+  </div>
+  <div id="bmsg" class="note hide" role="status" aria-live="polite"></div>
+  <div id="bthumbs" aria-hidden="true"><canvas width="160" height="144"></canvas><canvas width="160" height="144"></canvas><canvas width="160" height="144"></canvas><canvas width="160" height="144"></canvas></div>
+  <div id="bfoot">
+    <button id="bstart" class="go" type="button" disabled>Start</button>
+    <div id="bdone" class="row hide">
+      <button id="bretake" class="secondary" type="button">Retake</button>
+      <button id="bdeco" class="secondary" type="button">Decorate</button>
+      <button id="bprint" class="go" type="button">Print it</button>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -317,6 +397,7 @@
   var stripRows = 0;
   var busy = false;
   var demo = false;
+  var isHost = false;     // came in with the host's code
 
   var BAYER = [[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]];
   var TONES = [[0xf4,0xf1,0xe6],[0xa8,0xa8,0x98],[0x60,0x62,0x58],[0x1f,0x2a,0x1a]];
@@ -391,9 +472,12 @@
         unlock();
         maxRows = x.j.maxRows || maxRows;
         demo = !!x.j.demo;
+        setHost(!!x.j.host);
         var inLine = x.j.queued ? ' ' + x.j.queued + ' photo' + (x.j.queued > 1 ? 's' : '') + ' safe in line.' : '';
-        $('dot').className = 'dot ' + (x.j.online && !x.j.trouble ? 'on' : 'off');
-        $('online').textContent = demo
+        $('dot').className = x.j.paused ? 'dot' : 'dot ' + (x.j.online && !x.j.trouble ? 'on' : 'off');
+        $('online').textContent = x.j.paused
+          ? 'Printing is paused by the host.' + inLine
+          : demo
           ? 'Demo printer (nothing prints for real)'
           : x.j.trouble === 'missing' ? 'Printer is switched off or unplugged.' + inLine
           : x.j.trouble === 'error' ? 'Printer needs attention (paper? batteries?).' + inLine
@@ -428,6 +512,15 @@
 
   // ---------- choosing + editing a photo ----------
 
+  // A fresh picture: the editor starts over and the print data is worked out straight away.
+  function useSource(c) {
+    source = c;
+    $('strips').value = '1'; $('shape').value = 'orig'; $('zoom').value = '100'; $('negative').checked = false;
+    panX = panY = 0.5; items = []; sel = -1; setFrame('none'); showItemBar(); syncChips();
+    sayEdit('');
+    render();
+  }
+
   function loadFile(file) {
     if (!file) return;
     var url = URL.createObjectURL(file);
@@ -440,11 +533,7 @@
       c.height = Math.max(1, Math.round(img.naturalHeight * scale));
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(url);
-      source = c;
-      $('strips').value = '1'; $('shape').value = 'orig'; $('zoom').value = '100'; $('negative').checked = false;
-      panX = panY = 0.5; items = []; sel = -1; setFrame('none'); showItemBar(); syncChips();
-      sayEdit('');
-      render();
+      useSource(c);
       openEditor();
     };
     img.onerror = function () { URL.revokeObjectURL(url); say('That file would not open as a photo. Try another one.', true); };
@@ -1118,8 +1207,9 @@
   $('idel').addEventListener('click', function () { if (items[sel]) { items.splice(sel, 1); sel = -1; showItemBar(); render(); } });
   $('idone').addEventListener('click', function () { sel = -1; showItemBar(); render(); });
 
-  // Dragging: a prop or text if one is under the finger, otherwise the photo itself. Two fingers resize or zoom.
-  var fingers = {}, lastSpread = 0;
+  // Dragging: a prop or text if one is under the finger, otherwise the photo itself.
+  // Two fingers resize and turn the selected item, or zoom the photo when nothing is selected.
+  var fingers = {}, lastSpread = 0, lastAngle = null;
   function at(e) {
     var r = preview.getBoundingClientRect();
     return { x: (e.clientX - r.left) * preview.width / r.width, y: (e.clientY - r.top) * preview.height / r.height };
@@ -1129,6 +1219,11 @@
     var ids = Object.keys(fingers);
     return ids.length < 2 ? 0 : Math.hypot(fingers[ids[0]].x - fingers[ids[1]].x, fingers[ids[0]].y - fingers[ids[1]].y);
   }
+  function angle() {   // of the line between the two fingers, in degrees; null with fewer than two
+    var ids = Object.keys(fingers);
+    return ids.length < 2 ? null : Math.atan2(fingers[ids[1]].y - fingers[ids[0]].y, fingers[ids[1]].x - fingers[ids[0]].x) * 180 / Math.PI;
+  }
+  function wrapDeg(d) { return ((d + 180) % 360 + 360) % 360 - 180; }   // keeps a tilt within -180..180
   preview.addEventListener('pointerdown', function (e) {
     if (!geom) return;
     var p = at(e), u = geom.u;
@@ -1142,7 +1237,7 @@
       }
       if (hit !== sel) { sel = hit; showItemBar(); render(); }
     }
-    lastSpread = spread();
+    lastSpread = spread(); lastAngle = angle();
     e.preventDefault();
   });
   preview.addEventListener('pointermove', function (e) {
@@ -1152,12 +1247,16 @@
     fingers[e.pointerId] = p;
     var it = items[sel];
     if (Object.keys(fingers).length >= 2) {
-      var now = spread();
+      var now = spread(), turn = angle();
       if (lastSpread > 0 && now > 0) {
         if (it) { it.size = clamp(it.size * now / lastSpread, 8, 160); $('isize').value = it.size; }
         else $('zoom').value = clamp($('zoom').value * now / lastSpread, 100, 400);
       }
-      lastSpread = now;
+      if (it && turn !== null && lastAngle !== null) {
+        it.rot = wrapDeg(it.rot + wrapDeg(turn - lastAngle));   // the inner wrap takes the short way round
+        $('irot').value = Math.round(it.rot);
+      }
+      lastSpread = now; lastAngle = turn;
     } else if (it) {
       it.x = clamp(it.x + (p.x - was.x) / geom.w, 0, 1); it.y = clamp(it.y + (p.y - was.y) / geom.h, 0, 1);
     } else {
@@ -1166,7 +1265,7 @@
     }
     schedule();
   });
-  function lift(e) { delete fingers[e.pointerId]; lastSpread = spread(); }
+  function lift(e) { delete fingers[e.pointerId]; lastSpread = spread(); lastAngle = angle(); }
   preview.addEventListener('pointerup', lift);
   preview.addEventListener('pointercancel', lift);
 
@@ -1211,6 +1310,7 @@
         if (j.state === 'done') return;
         if (j.state === 'error') throw new Error(j.msg || 'The printer reported a problem.');
         if (j.state === 'printing') say(label + printingLine);
+        else if (j.paused) say(label + 'The host has paused printing. Your photo is safe in line.');
         else if (j.trouble === 'missing') say(label + 'The printer is off or unplugged. Your photo is safe in line and prints when it is back.');
         else if (j.trouble || j.msg) say(label + 'The printer hiccuped. Your photo is safe in line while it tries again.');
         else if (!j.online) say(label + 'The printer is napping. Your photo is in line for when it wakes up.');
@@ -1233,8 +1333,10 @@
     var label = function (i) { return many ? 'Strip ' + (i + 1) + ' of ' + job.length + ': ' : ''; };
     var accepted = false;
 
-    sayEdit('Sending…');
-    var chain = submit(job[0], exposure, !many, function () { sayEdit('Lots of people printing. Hang on…'); })
+    // The photo booth prints straight from the home screen, so the notes go wherever the guest is looking.
+    var tell = editing ? sayEdit : say;
+    tell('Sending…');
+    var chain = submit(job[0], exposure, !many, function () { tell('Lots of people printing. Hang on…'); })
       .then(function (id) {
         // Confirmed: back to the home screen, where their photo shows up in the recents.
         accepted = true;
@@ -1258,7 +1360,12 @@
         : pick(DONE));
     }).catch(function (e) {
       var msg = e.message || 'Something went wrong.';
-      if (accepted) say(msg, true); else sayEdit(msg, true);
+      if (accepted) say(msg, true);
+      else {
+        // Not sent. From the booth, land in the editor so the strip is not lost and PRINT can be tried again.
+        if (!editing) { say(''); openEditor(); }
+        sayEdit(msg, true);
+      }
     }).then(function () {
       busy = false; $('print').disabled = false; refreshInfo();
     });
@@ -1354,6 +1461,19 @@
     }).catch(function (err) { $('reprintNote').textContent = err.message || 'Could not reprint.'; $('reprint').disabled = false; });
   });
 
+  $('remove').addEventListener('click', function (e) {
+    e.stopPropagation();
+    var id = viewing;
+    if (!id || !confirm('Remove this photo from the gallery for everyone?')) return;
+    fetch(api('/api/host/remove/' + id), { method: 'POST' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j.error) throw new Error(j.error);
+      $('viewer').classList.add('hide');
+      delete tileCache[id];
+      say('Photo removed. Straight to the naughty list.');
+      galleryTick();
+    }).catch(function (err) { $('reprintNote').textContent = err.message || 'Could not remove that one.'; });
+  });
+
   function savePhoto() {
     if (!viewing) return;
     var id = viewing;
@@ -1443,6 +1563,274 @@
       .catch(function (err) { $('signerr').textContent = err.message || 'That did not work. Try again.'; });
   });
 
+  // ---------- host panel ----------
+
+  var hostState = null;   // the last diagnostics from the relay
+  var hostSeen = {};      // what each list last showed, so it is only rebuilt when it changes (keeps buttons tappable)
+
+  function setHost(on) {
+    if (on === isHost) return;
+    isHost = on;
+    $('host').classList.toggle('hide', !on);
+    $('remove').classList.toggle('hide', !on);
+    if (on) hostTick();
+  }
+
+  function ago(s) { return s < 90 ? s + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1) + ' h'; }
+  function hostList(id, lines, empty) {   // lines: [text] or [text, button label, on tap]
+    var sig = JSON.stringify(lines.map(function (l) { return [l[0], l[1]]; }));
+    if (hostSeen[id] === sig) return;
+    hostSeen[id] = sig;
+    var box = $(id);
+    box.textContent = '';
+    if (!lines.length) lines = [[empty]];
+    lines.forEach(function (l) {
+      var p = document.createElement(l[1] ? 'div' : 'p');
+      if (l[1]) {
+        p.className = 'hjob';
+        var t = document.createElement('span'), b = document.createElement('button');
+        t.textContent = l[0]; b.type = 'button'; b.className = 'secondary'; b.textContent = l[1];
+        b.addEventListener('click', l[2]);
+        p.appendChild(t); p.appendChild(b);
+      } else p.textContent = l[0];
+      box.appendChild(p);
+    });
+  }
+
+  function paintHost(s) {
+    hostState = s;
+    var pr = s.printer, gb = s.gameboy;
+    var wifi = function (x) { return (x.rssi !== null ? ', wifi ' + x.rssi + ' dBm' : '') + (x.up !== null ? ', up ' + ago(x.up) : '') + (x.ip ? ', at ' + x.ip : ''); };
+    var st = pr.st === null ? '' : ' (status 0x' + (pr.st < 16 ? '0' : '') + pr.st.toString(16).toUpperCase() + ')';
+    hostList('hread', [
+      ['Printing: ' + (s.paused ? 'PAUSED by you. Photos keep lining up.' : 'running')],
+      ['Printer bridge: ' + (pr.lastSeen === null ? 'never seen' : (pr.online ? 'online' : 'OFFLINE') + ', last heard ' + ago(pr.lastSeen) + ' ago' + wifi(pr))],
+      ['Printer: ' + (!pr.online ? 'unknown while its bridge is away' : pr.answering ? 'answering' + st : 'NOT answering (switched off or unplugged?)')],
+      ['Game Boy bridge: ' + (gb.lastSeen === null ? 'never seen' : 'last heard ' + ago(gb.lastSeen) + ' ago' + wifi(gb))],
+      ['Trouble: ' + (s.trouble === 'missing' ? 'printer missing' : s.trouble === 'error' ? 'last print failed (paper? batteries?)' : 'none')],
+      ['Demo printer: ' + (s.demo ? 'on (pretends to print when no real printer answers)' : 'off')],
+      ['Since the relay started ' + ago(s.uptime) + ' ago: ' + s.counts.queued + ' queued, ' + s.counts.printed + ' printed, ' + s.counts.failed + ' failed tries.'],
+      ['Gallery: ' + s.photos + ' photo' + (s.photos === 1 ? '' : 's') + '. Downloads: ' + s.signups + '.']
+    ]);
+    $('hpause').textContent = s.paused ? 'Resume printing' : 'Pause printing';
+    $('hdemo').textContent = s.demo ? 'Demo printer: turn off' : 'Demo printer: turn on';
+    $('hclear').disabled = !s.queue.some(function (q) { return q.state === 'queued'; });
+    hostList('hqueue', s.queue.map(function (q, i) {
+      var text = (i + 1) + '. ' + (q.state === 'printing' ? 'PRINTING' : 'waiting') + ' · ' + q.source + ' · ' + q.rows + ' rows' +
+        (q.tries ? ' · try ' + (q.tries + 1) : '') + ' · ' + (q.age < 60 ? 'just now' : ago(q.age) + ' ago') + (q.msg ? ' · ' + q.msg : '');
+      return q.state === 'printing' ? [text] : [text, 'Cancel', function () { hostDo('/api/host/cancel/' + q.id, 'Taken out of the line.'); }];
+    }), 'Nothing in line.');
+    hostList('hevents', s.events.map(function (e) { return [new Date(e.t).toLocaleTimeString() + '  ' + e.text]; }), 'Nothing has happened yet.');
+  }
+
+  function loadGuests() {
+    fetch(api('/api/host/guests')).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (!j) return;
+      hostList('hguests', j.guests.map(function (g) {
+        var d = new Date(g.when);
+        return [(isNaN(d) ? g.when : d.toLocaleString()) + '  ' + g.name + '  ' + g.phone];
+      }), 'Nobody yet.');
+    }).catch(function () {});
+  }
+  $('hguestsbox').addEventListener('toggle', function () { if (this.open) loadGuests(); });
+
+  function hostTick() {
+    if (!isHost || !key || document.hidden || $('home').classList.contains('hide')) return;
+    fetch(api('/api/host/status')).then(function (r) { return r.ok ? r.json() : null; }).then(function (s) { if (s) paintHost(s); }).catch(function () {});
+    if ($('hguestsbox').open) loadGuests();
+  }
+
+  function hostDo(path, done) {
+    $('hnote').textContent = 'One second…';
+    return fetch(api(path), { method: 'POST' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j.error) throw new Error(j.error);
+      $('hnote').textContent = done;
+      hostTick(); refreshInfo();
+    }).catch(function (e) { $('hnote').textContent = e.message || 'That did not work.'; hostTick(); });
+  }
+  $('hpause').addEventListener('click', function () {
+    var on = !(hostState && hostState.paused);
+    hostDo('/api/host/pause?on=' + (on ? 1 : 0), on ? 'Paused. Photos keep lining up.' : 'Off we go again.');
+  });
+  $('hdemo').addEventListener('click', function () {
+    var on = !(hostState && hostState.demo);
+    hostDo('/api/host/demo?on=' + (on ? 1 : 0), on ? 'Demo printer on.' : 'Demo printer off.');
+  });
+  $('htest').addEventListener('click', function () { hostDo('/api/host/test', 'Test page is in line.'); });
+  $('hclear').addEventListener('click', function () {
+    if (confirm('Throw away every photo waiting to print? (They stay in the gallery.)')) hostDo('/api/host/clear', 'Queue cleared.');
+  });
+
+  // ---------- photo booth: four shots from the phone's camera, printed as one strip ----------
+
+  // 640 wide and 2560 tall: at the printer's 160 px that is 640 rows, a multiple of 16, which it needs.
+  var BW = 640, BH = 576, BGAP = 32, BFOOT = 128, SHOTS = 4;
+  var boothOpen = false, boothDone = false, boothFacing = 'user';
+  var boothStream = null, boothShots = [];
+  var boothRun = 0;    // bumped to call off a countdown in progress
+  var camTry = 0;      // bumped so a slow camera permission answer for an old request is ignored
+  var CALLED_OFF = {};
+
+  function boothMsg(text, isError) { note($('bmsg'), text, isError); fitBooth(); }
+
+  function fitBooth() {
+    if (!boothOpen) return;
+    var st = $('bstage'), aw = st.clientWidth, ah = st.clientHeight - 8;
+    if (aw <= 0 || ah <= 0) return;
+    var el = boothDone ? $('bstrip') : $('bview');
+    var k = boothDone ? Math.min(aw / BW, ah / (BH * 4 + BGAP * 4 + BFOOT)) : Math.min(aw / 10, ah / 9);   // the camera view is Game Boy screen shaped
+    el.style.width = Math.floor((boothDone ? BW : 10) * k) + 'px';
+    el.style.height = Math.floor((boothDone ? BH * 4 + BGAP * 4 + BFOOT : 9) * k) + 'px';
+  }
+  window.addEventListener('resize', fitBooth);
+
+  function stopCamera() {
+    camTry++;
+    if (boothStream) boothStream.getTracks().forEach(function (t) { t.stop(); });
+    boothStream = null;
+    $('bvideo').srcObject = null;
+  }
+
+  function startCamera() {
+    stopCamera();
+    var mine = camTry;
+    $('bstart').disabled = true;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      boothMsg('This browser will not lend its camera to a web page. Go back and tap Take photo instead.', true);
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: boothFacing, width: { ideal: 1280 }, height: { ideal: 960 } } }).then(function (stream) {
+      if (mine !== camTry || !boothOpen) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }   // closed while the phone was still asking
+      boothStream = stream;
+      var v = $('bvideo'), facing = boothFacing;
+      try { facing = stream.getVideoTracks()[0].getSettings().facingMode || facing; } catch (e) {}
+      v.classList.toggle('mirror', facing !== 'environment');
+      v.srcObject = stream;
+      var playing = v.play();
+      if (playing && playing.catch) playing.catch(function () {});
+      $('bstart').disabled = false;
+    }).catch(function (e) {
+      if (mine !== camTry || !boothOpen) return;
+      boothMsg(e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')
+        ? 'The camera is blocked for this page. Allow it in your browser settings, or go back and tap Take photo instead.'
+        : 'No camera would start. Go back and tap Take photo instead.', true);
+    });
+  }
+
+  function paintThumbs() {
+    Array.prototype.forEach.call($('bthumbs').children, function (c, i) {
+      var x = c.getContext('2d');
+      x.clearRect(0, 0, c.width, c.height);
+      if (boothShots[i]) x.drawImage(boothShots[i], 0, 0, c.width, c.height);
+    });
+  }
+
+  // The capture screen: live camera, Start button, empty thumbnails.
+  function boothReset() {
+    boothRun++;
+    boothDone = false; boothShots = [];
+    $('bview').classList.remove('hide'); $('bstrip').classList.add('hide');
+    $('bthumbs').classList.remove('hide');
+    $('bstart').classList.remove('hide'); $('bdone').classList.add('hide');
+    $('bstart').textContent = 'Start'; $('bflip').disabled = false; $('bflip').classList.remove('hide');
+    $('bcount').textContent = '';
+    paintThumbs();
+    boothMsg('');
+    startCamera();
+  }
+
+  function openBooth() {
+    boothOpen = true;
+    $('boothbox').classList.remove('hide');
+    document.body.classList.add('boothing');
+    boothReset();
+  }
+
+  function closeBooth() {
+    boothOpen = false;
+    boothRun++;
+    stopCamera();
+    $('boothbox').classList.add('hide');
+    document.body.classList.remove('boothing');
+  }
+
+  // One frame of the camera, cropped to the Game Boy screen shape. Not mirrored, so signs and shirts read the right way.
+  function grab() {
+    var v = $('bvideo'), vw = v.videoWidth, vh = v.videoHeight;
+    if (!vw || !vh) return null;
+    var c = document.createElement('canvas');
+    c.width = BW; c.height = BH;
+    var k = Math.max(BW / vw, BH / vh), sw = BW / k, sh = BH / k;
+    c.getContext('2d').drawImage(v, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, BW, BH);
+    return c;
+  }
+
+  function boothGo() {
+    var run = ++boothRun;
+    function check() { if (run !== boothRun || !boothOpen) throw CALLED_OFF; }
+    function count(n) {
+      check();
+      $('bcount').textContent = n || '';
+      return n ? wait(800).then(function () { return count(n - 1); }) : Promise.resolve();
+    }
+    function shot(i) {
+      check();
+      $('bstart').textContent = 'Shot ' + (i + 1) + ' of ' + SHOTS;
+      return count(3).then(function () {
+        var c = grab();
+        if (!c) throw new Error('camera');
+        boothShots.push(c);
+        var f = $('bflash');
+        f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');   // restart the flash
+        paintThumbs();
+        return wait(i < SHOTS - 1 ? 900 : 600);
+      }).then(function () { return i < SHOTS - 1 ? shot(i + 1) : null; });
+    }
+    boothShots = []; paintThumbs(); boothMsg('');
+    $('bstart').disabled = true; $('bflip').disabled = true;
+    shot(0).then(function () { check(); boothFinish(); }).catch(function (e) {
+      if (e === CALLED_OFF) return;
+      boothReset();
+      boothMsg('The camera stopped mid-pose. Tap Start to try again, or go back and tap Take photo.', true);
+    });
+  }
+
+  function boothFinish() {
+    var strip = document.createElement('canvas');
+    strip.width = BW; strip.height = BH * SHOTS + BGAP * SHOTS + BFOOT;
+    var x = strip.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, strip.width, strip.height);
+    boothShots.forEach(function (c, i) { x.drawImage(c, 0, BGAP + i * (BH + BGAP)); });
+    label(x, 'CHRISTMAS 2026', BW / 2, strip.height - BFOOT / 2, 60, BW - 60, '#000');
+    stopCamera();
+    useSource(strip);   // same road as a chosen photo, so it can be printed or decorated
+    boothDone = true;
+    var shown = $('bstrip');
+    shown.getContext('2d').drawImage(strip, 0, 0, shown.width, shown.height);
+    $('bview').classList.add('hide'); shown.classList.remove('hide');
+    $('bthumbs').classList.add('hide'); $('bflip').classList.add('hide');
+    $('bstart').classList.add('hide'); $('bdone').classList.remove('hide');
+    fitBooth();
+  }
+
+  $('booth').addEventListener('click', openBooth);
+  $('bclose').addEventListener('click', closeBooth);
+  $('bstart').addEventListener('click', boothGo);
+  $('bretake').addEventListener('click', boothReset);
+  $('bflip').addEventListener('click', function () { boothFacing = boothFacing === 'user' ? 'environment' : 'user'; startCamera(); });
+  $('bdeco').addEventListener('click', function () { closeBooth(); openEditor(); });
+  $('bprint').addEventListener('click', function () {
+    if (busy) { boothMsg('Your last print is still going. Give it a moment, then tap Print it again.'); return; }
+    closeBooth();
+    printAll();
+  });
+  // Phones cut the camera off when the page goes into the background; start clean when it comes back.
+  document.addEventListener('visibilitychange', function () {
+    if (!boothOpen || boothDone) return;
+    if (document.hidden) { boothRun++; stopCamera(); } else boothReset();
+  });
+  window.addEventListener('pagehide', stopCamera);
+
   // ---------- snow ----------
   (function () {
     var html = '';
@@ -1467,6 +1855,7 @@
   refreshInfo();
   setInterval(refreshInfo, 15000);
   setInterval(galleryTick, 10000);
+  setInterval(hostTick, 4000);
 })();
 </script>
 </body>

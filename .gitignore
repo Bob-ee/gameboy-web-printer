@@ -15,3 +15,8 @@ partyprint-qr.*
 reference/gbc-scan/
 reference/gbc-case-stls/
 .DS_Store
+firmware-gb/src/secrets.h
+
+__pycache__/
+enclosure/review/*.npy
+# Bambu project is added once it is finished
