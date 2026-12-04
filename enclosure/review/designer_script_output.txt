@@ -1,0 +1,65 @@
+/Users/bobbywhiteley/Documents/Claude/Projects/gameBoyPrinter/enclosure/backpack_v3.py:440: RuntimeWarning: All-NaN slice encountered
+  return np.nanmin(lo, axis=(1, 3)), np.nanmax(hi, axis=(1, 3))
+/Users/bobbywhiteley/Documents/Claude/Projects/gameBoyPrinter/enclosure/backpack_v3.py:694: RuntimeWarning: All-NaN slice encountered
+  return np.nanmax(Aa[:, ci(x - 1.0):ci(x + 1.0) + 1], axis=1)
+parts:
+  backpack3-body.stl: [42.5 34.8 81.7] mm as printed, watertight, one solid, 22.2 cm3 (~25 g)
+  backpack3-lid.stl: [34.6 39.2 79.7] mm as printed, watertight, one solid, 7.4 cm3 (~8 g)
+  backpack3-feel-test.stl: [34.8 60.8 81.7] mm as printed, watertight, one solid, 38.3 cm3 (~43 g)
+  assembled: x -40.85..40.85, y 27.2..87.8, z -5.5..29.3 -> [81.7 60.5 34.8] mm (console is +-38.95; bar ends stand 1.90 mm past each side)
+clearance checks (overlap volume, mm3; limit 0.5):
+  body: battery 0.00, board 0.00, battery_plug 0.00, pigtail_a 0.00, pigtail_b 0.00, splice 0.00, link_cable 0.00, link_plug 0.00, flash_plug 0.00, cart_keepout 0.00, console 0.00, console_2mm 0.00
+  lid: battery 0.00, board 0.00, battery_plug 0.00, pigtail_a 0.00, pigtail_b 0.00, splice 0.00, link_cable 0.00, link_plug 0.00, flash_plug 0.00, cart_keepout 0.00, console 0.00, console_2mm 0.00
+  body vs lid: 0.00
+  between stand-ins: battery/battery_plug 0.00, battery/board 0.00, battery/splice 0.00, battery/pigtail_a 0.00, battery/pigtail_b 0.00, board/splice 0.00, board/battery_plug 0.00, board/pigtail_a 0.00, splice/battery_plug 0.00, plug_a/pigtail_a 0.00, plug_b/pigtail_b 0.00, battery_plug/link_cable 0.00, pigtail_a/link_cable 0.00, battery_plug/console_2mm 0.00, battery_plug/cart_keepout 0.00, flash_plug/console_2mm 0.00, flash_plug/link_plug 0.00, link_cable/console_2mm 0.00, battery_plug/link_plug 0.00
+  lid: comes off by 1.0 mm down the console, then straight off the back (9 steps checked against body, board, plug, wires, console on 2 and 3 mm velcro); closed, it cannot shift 0.5 mm in any direction (bead: 8.3 mm3 in the way of a 0.4 mm pull); tipped open about its foot instead, the fin lands on the plug (10.4 mm3 at 1.2 deg), so it does not swing open
+  nearest point to the cartridge keep-out (y 26.5): 0.70 mm below it
+wall thickness (30000 rays per part, straight through the material; rounded edges are not walls):
+  body: thinnest wall 1.18 mm at (-40.3, 65.1, 13.2); 1st percentile 1.20; deliberate thin spots: hold-down: ridge at the foot of the lid and the groove it sits in 1.05; toe where it rounds into the -x end 0.83; rim between the USB opening and the rounded end 1.06
+  lid: thinnest wall 1.18 mm at (17.3, 50.0, 29.3); 1st percentile 1.20; deliberate thin spots: hold-down: ridge at the foot of the lid and the groove it sits in 0.65; debossed mark (1.0 skin under it, 0.9 ridges between pixels) 0.88; snap: nose of the lid, roof over the groove (1.0, flexes), bead 0.71; rounded rim at the +x end 1.14
+fit on the scan (3 mm velcro; subtract 1.0 for 2 mm):
+  footprint 3776 mm2, y 27.0..88.0; 3537 mm2 over the console
+  velcro face 1922 mm2, all inside the flat zone: True; console within 3 +-0.5 mm under 1921 mm2 of it
+  contoured underside (1283 mm2 outside the pad): gap min 1.35 at x -28.2, y 59.2; median 1.52; 90% below 4.78; max 12.09
+    over measured shell only (1268 mm2): min 1.35, median 1.52; share within 0.5 mm of the 1.3 target: 67% (the rest is where it bridges pockets, wraps the shoulders or is eased to 45 deg for printing)
+  AA door (x +-30, y 73..113, 2400 mm2, ESTIMATED surface): the pod is clear of it by 3.3 mm; the fin's inner edge overhangs 45 mm2 of its link-side edge (x 27.0..30.0, y 73.0..88.0) with 2.4..21.7 mm of air -> the door can swing 9.4 deg about its top edge before it touches the fin
+handedness (STLs reloaded from disk):
+  scan: side wall missing at y 46..51 (volume wheel): +x 100%, -x 0% -> link/volume side of the height map is +x
+  frames: P = (right, up, towards you) looking at the back is right-handed; STL = R @ P with det R = +1 for both parts
+  as exported: underside vs contour cut from the scan: mean |error| 0.02 mm, 1% of cells off by more than 0.3; fin (plug) centred at x +34.0
+  mirror image: underside vs contour cut from the scan: mean |error| 0.03 mm, 2% of cells off by more than 0.3; fin (plug) centred at x -34.0
+  placed on the scan: link-cable slot open at the +x (link-port) end, ESP32 USB opening at the -x end, fin on +x: OK
+  "PARTY PRINT" on the lid STL, read from outside as a slicer shows it: 100% of its pixels in place; on a mirror image of that STL: 46%
+  honest limit: the back is nearly left-right symmetric under this pack (a mirrored print would miss the contour in only 2% of cells), so the contour cannot prove handedness. The proof is: (1) the lid STL carries readable text, so it is not a mirror image; (2) body and lid come out of the same model through proper rotations and mate; (3) placed on the scan by those rotations, the plug fin and cable slot are on the side where the scan has the link-port and volume-wheel openings.
+ergonomics: thickness of console + pack along the back, mm (2 mm wide strips at x = 0, -25, +25)
+      y:             30     40     50     60     70     80     90    100    110    120    130
+  x  +0   console:    22.7   22.6   22.3   22.5   24.3   26.4   26.9   26.3   24.5   21.2   17.7
+  x  +0        v1:    57.1   57.1   57.1   57.1   57.1   57.1   57.1   57.1   57.1   57.1   17.7
+  x  +0        v2:    31.1   53.7   53.0   41.6   43.9   45.1   46.4   34.0   24.5   21.2   17.7
+  x  +0  v2+cable:    31.1   53.7   53.0   41.6   43.9   45.1   46.4   34.0   24.5   21.2   17.7
+  x  +0        v3:    48.9   54.1   54.9   54.9   24.3   26.4   26.9   26.3   24.5   21.2   17.7
+  x  +0: max v1 57.1 / v2 54.3 (with cable and plugs 54.3) / v3 54.9; mean over y 27.5..127.6: v1 57.1 / v2 39.8 / v3 36.1 (bare console 23.8); pack ends at y: v1 127.6 / v2 100.5 / v3 70.0
+  x -25   console:    22.6   22.6   22.4   22.5   24.4   26.4   26.9   26.3   24.5   21.1   13.8
+  x -25        v1:    57.1   57.1   57.1   57.1   57.1   57.1   57.1   57.1   57.1   57.1   13.8
+  x -25        v2:    31.1   53.7   53.0   41.6   42.8   44.1   45.3   34.0   24.5   21.1   13.8
+  x -25  v2+cable:    31.1   53.7   53.0   41.6   42.8   44.1   45.3   34.0   24.5   21.1   13.8
+  x -25        v3:    48.9   54.1   54.9   54.9   24.4   26.4   26.9   26.3   24.5   21.1   13.8
+  x -25: max v1 57.1 / v2 54.3 (with cable and plugs 54.3) / v3 54.9; mean over y 27.5..127.6: v1 57.1 / v2 39.6 / v3 36.2 (bare console 23.9); pack ends at y: v1 127.6 / v2 100.5 / v3 70.0
+  x +25   console:    22.6   22.5   22.3   22.5   24.4   26.4   26.9   26.3   24.5   21.2   13.9
+  x +25        v1:    57.1   57.1   57.1   57.1   57.1   57.1   57.1   57.1   57.1   57.1   13.9
+  x +25        v2:    22.6   53.9   53.2   54.9   56.1   57.4   53.2   34.0   24.5   21.2   13.9
+  x +25  v2+cable:    50.5   57.3   56.7   54.9   56.1   57.4   53.2   34.0   24.5   21.2   13.9
+  x +25        v3:    48.9   54.1   54.9   54.9   24.4   26.4   26.9   26.3   24.5   21.2   13.9
+  x +25: max v1 57.1 / v2 57.8 (with cable and plugs 57.8) / v3 54.9; mean over y 27.5..127.6: v1 57.1 / v2 45.6 / v3 36.2 (bare console 23.8); pack ends at y: v1 127.6 / v2 100.5 / v3 70.0
+  highest point 54.9 mm overall (roof, y 46..64); bar crest 54.0; fin 48.4 (x 27.0..40.9, y to 87.8)
+  zone "fingers (all of the back below the pod, except the fin strip)" x -39.0..26.5, y 70.2..133.5: pack present: False
+  zone "link-side edge below the fin" x 26.5..42.0, y 88.2..133.5: pack present: False
+  zone "power-switch side of the console" x -45.0..-41.1, y 0.0..133.5: pack present: False
+  zone "link-port side of the console (beyond the plug)" x 42.1..45.0, y 0.0..133.5: pack present: False
+  bare console below the pod: 63.8 mm of its 133.5 mm length, full width except the 13.9 mm fin strip to y 87.8
+  masses (battery, board, wiring ASSUMED, not weighed): body 25 g, lid 8 g, battery 90 g, board 10 g, pigtail 6 g, splice + link cable end 6 g = 145 g
+  centre of mass x +1.6, y 46.0, 16.7 mm off the back; velcro pad x -31.5..31.5, y 26.0..58.5, centroid (+0.0, 42.5) -> offset (+1.6, +3.6); 12.5 mm inside the pad's lower edge
+print check (downward-facing area more than 45 deg from vertical, away from the bed):
+  body: 17 mm2 in all; largest patches: 16 mm2 at height 60
+  lid: 535 mm2 in all; largest patches: 397 mm2 at height 12, 27 mm2 at height 70, 16 mm2 at height 67, 15 mm2 at height 64, 14 mm2 at height 74, 14 mm2 at height 61
+  feel-test: 801 mm2 in all; largest patches: 430 mm2 at height 12, 310 mm2 at height 78, 31 mm2 at height 11, 24 mm2 at height 13

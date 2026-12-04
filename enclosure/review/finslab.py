@@ -1,0 +1,10 @@
+import numpy as np, rv
+m = rv.raw('backpack3-lid.stl'); mm = rv.man(m)
+below, layer = rv.polys(mm.slice(12.1)), rv.polys(mm.slice(12.4))
+un = layer.difference(below.buffer(0.3))
+c = rv.Canvas(-2, 38, -2, 42, 18, title='LID as printed: layer at 12.4 mm (red = nothing under it) on the layer at 12.1 mm (black)')
+c.poly(layer, (230, 60, 60, 150)); c.poly(below, (30, 30, 30, 255))
+c.text(8, 12, 'fin inner wall: %.0f mm2 starts in mid-air.' % un.area, size=15); c.text(8, 10, 'Held on two ADJACENT edges only (fin roof, fin end wall).', size=15)
+c.text(8, 8, 'The corner towards (5, 22) is a 20 mm cantilever.', size=15)
+c.save('P1_lid_fin_wall_unsupported.png')
+print('below bounds', np.round(below.bounds, 1), 'layer', np.round(layer.bounds, 1), 'unsupported', round(un.area, 1))
