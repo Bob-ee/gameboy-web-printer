@@ -1,0 +1,771 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#1f2a1a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Party wall">
+<title>Party wall</title>
+<style>
+  /* The four print shades and nothing else. */
+  :root { --t0: #f4f1e6; --t1: #a8a898; --t2: #606258; --t3: #1f2a1a; }
+  * { box-sizing: border-box; }
+  /* Every size is in rem, and 1rem is 1% of the screen's width or 1.44% of its height, whichever is smaller:
+     an iPad, a 720p TV and a 1080p TV all get the same picture. Spelled with media queries, not min(), for old TV browsers. */
+  html { font-size: 1vw; -webkit-text-size-adjust: 100%; }
+  @media (min-aspect-ratio: 36/25) { html { font-size: 1.44vh; } }
+  @media (orientation: portrait) { html { font-size: 1vh; } }
+  @media (max-aspect-ratio: 2/3) { html { font-size: 1.5vw; } }
+  html, body { height: 100%; margin: 0; overflow: hidden; background: var(--t3); overscroll-behavior: none; }
+  body {
+    color: var(--t0); font: 700 1.6rem/1.3 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; cursor: default;
+  }
+  .hide { display: none !important; }
+
+  #wall {
+    position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1;
+    display: grid; grid-template-rows: auto minmax(0, 1fr) 9rem; grid-gap: 1.4rem; gap: 1.4rem;
+    padding: 1.4rem 2rem;
+    padding: calc(1.4rem + env(safe-area-inset-top)) calc(2rem + env(safe-area-inset-right)) calc(1.4rem + env(safe-area-inset-bottom)) calc(2rem + env(safe-area-inset-left));
+  }
+
+  /* TVs cut off the edges of the picture: keep 3% clear all round on anything 16:9 or wider. */
+  @media (min-aspect-ratio: 16/9) { #wall { padding: 3vh 3vw; } }
+
+  /* ---- top line ---- */
+  header { display: flex; align-items: center; min-width: 0; white-space: nowrap; }
+  header > * + * { margin-left: 1.6rem; }
+  h1 { margin: 0; font-size: 3.4rem; font-weight: 900; line-height: 1; letter-spacing: .04em; text-shadow: .25rem .25rem 0 var(--t2); }
+  #lost { color: var(--t1); font-size: 1.4rem; letter-spacing: .1em; animation: blink 1.2s steps(1) infinite; }
+  #lost { margin-left: auto; }
+  #count { color: var(--t1); font-size: 1.7rem; letter-spacing: .08em; }
+  #count b { color: var(--t0); font-size: 2.6rem; font-weight: 900; margin-right: .2em; }
+  #sound {
+    font: inherit; font-size: 1.2rem; letter-spacing: .08em; color: var(--t1); background: none; border: .15rem solid var(--t2);
+    border-radius: .3rem; padding: .5rem .8rem; cursor: pointer;
+  }
+  #sound.on { color: var(--t3); background: var(--t1); border-color: var(--t1); }
+  @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+
+  /* ---- middle: the printer and its newest print on one side, older prints on the other ---- */
+  main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-gap: 2rem; gap: 2rem; min-height: 0; }
+  #stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  #printer {
+    position: relative; z-index: 2; flex: none; background: var(--t2); border-radius: 1rem 1rem .4rem .4rem;
+    padding: 1.1rem 1.6rem .45rem; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 1.2rem; align-items: center;
+  }
+  #led { width: 1.6rem; height: 1.6rem; background: var(--t0); grid-row: 1 / span 2; }
+  #led.busy { animation: blink .7s steps(1) infinite; }
+  #led.off { background: none; box-shadow: inset 0 0 0 .3rem var(--t1); }
+  #big { font-size: 2.7rem; font-weight: 900; line-height: 1.1; letter-spacing: .04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #sub { font-size: 1.6rem; color: var(--t0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #printer.stale #big, #printer.stale #sub { opacity: .6; }
+  .slot { grid-column: 1 / -1; height: .9rem; margin-top: .9rem; background: var(--t3); border-radius: .45rem; }
+  /* The paper comes out from behind the printer's bottom lip. */
+  #chute { position: relative; flex: 1 1 0; min-height: 0; margin-top: -.5rem; overflow: hidden; display: flex; justify-content: center; align-items: flex-start; }
+  .paper { position: relative; flex: none; background: var(--t0); color: var(--t3); margin-bottom: 1rem; }
+  .paper::after {   /* torn edge */
+    content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 1rem;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 1' preserveAspectRatio='none'%3E%3Cpath d='M0 0h2L1 1z' fill='%23f4f1e6'/%3E%3C/svg%3E") 0 0 / 2rem 1rem repeat-x;
+  }
+  .paper.feed { animation: feed 2.6s both; }
+  @keyframes feed {
+    0% { transform: translateY(-104%); animation-timing-function: steps(26, end); }
+    100% { transform: translateY(0); }
+  }
+  .win { overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--t0); }
+  canvas { display: block; flex: none; image-rendering: pixelated; image-rendering: crisp-edges; image-rendering: pixelated; }
+  /* A strip too long to show whole is rolled slowly past its window, there and back. */
+  .win.tall { align-items: flex-start; }
+  .win.tall canvas { animation: pan var(--dur) linear infinite alternate; }
+  @keyframes pan { 0%, 6% { transform: translateY(0); } 94%, 100% { transform: translateY(calc(var(--pan) * -1)); } }
+  .cap { display: flex; justify-content: space-between; align-items: center; height: 2.6rem; font-size: 1.4rem; letter-spacing: .08em; color: var(--t2); }
+  .cap .stamp { color: var(--t0); background: var(--t3); padding: 0 .6rem; }
+  .cap .stamp:empty { display: none; }
+  .cap .stamp.busy { animation: blink .7s steps(1) infinite; }
+  .blank { text-align: center; padding: 0 1rem; }
+  .blank b { display: block; font-size: 2.8rem; font-weight: 900; line-height: 1.15; }
+  .blank span { display: block; margin-top: 1rem; font-size: 1.5rem; color: var(--t2); }
+  .blank i { display: block; width: 4.2rem; height: 3.4rem; margin: 0 auto 1.6rem; border: .5rem solid var(--t3); border-radius: .3rem; position: relative; }
+  .blank i::before { content: ''; position: absolute; left: 50%; top: 50%; width: 1.2rem; height: 1.2rem; margin: -.6rem; background: var(--t2); }
+  .blank i::after { content: ''; position: absolute; left: .4rem; top: -1.1rem; width: 1.2rem; height: .6rem; background: var(--t3); }
+
+  #tiles { display: grid; align-content: center; justify-content: center; min-width: 0; min-height: 0; overflow: hidden; }
+  .tile { min-width: 0; }
+  .tile .frame { background: var(--t0); }
+  .tile:nth-child(odd) .frame { transform: rotate(-1deg); }
+  .tile:nth-child(even) .frame { transform: rotate(.8deg); }
+  .tile.new { animation: pop .7s ease-out; }
+  @keyframes pop { 0% { transform: scale(.3); opacity: 0; } 70% { transform: scale(1.06); } 100% { transform: scale(1); opacity: 1; } }
+  .ghost { border: .2rem dashed var(--t2); border-radius: .3rem; opacity: .7; }
+
+  /* ---- bottom line ---- */
+  footer { display: flex; align-items: stretch; min-height: 0; }
+  #factbox { flex: 1 1 0; min-width: 0; display: flex; align-items: center; overflow: hidden; }
+  #fact { margin: 0; font-size: 3rem; line-height: 1.25; color: var(--t0); transition: opacity .5s linear; }
+  #fact.out { opacity: 0; }
+  #yours { flex: none; margin-left: 2rem; display: none; flex-direction: column; justify-content: center; padding-left: 2rem; border-left: .3rem solid var(--t2); white-space: nowrap; font-size: 2.2rem; font-weight: 900; line-height: 1.2; letter-spacing: .04em; }
+  body.qr #yours { display: flex; }
+  /* The guest link as a QR code, on its own light card. It is taller than the bottom line, so it stands up into the
+     corner under the older prints, which move up to clear it. */
+  #qr { flex: none; align-self: flex-end; width: 14.5rem; height: 14.5rem; margin-left: 1.6rem; background: var(--t0); border-radius: .3rem; display: none; align-items: center; justify-content: center; }
+  body.qr #qr { display: flex; }
+  body.qr #tiles { margin-bottom: 5.1rem; }
+
+  /* ---- code prompt ---- */
+  #gate { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 5; background: var(--t3); display: flex; align-items: center; justify-content: center; padding: 20px; }
+  #gate form { width: 100%; max-width: 420px; background: var(--t0); color: var(--t3); padding: 22px; border-radius: 6px; font-size: 16px; }
+  #gate label { display: block; font-weight: 900; font-size: 18px; margin-bottom: 4px; }
+  #gate small { display: block; color: var(--t2); margin-bottom: 12px; }
+  #gate input {
+    width: 100%; font: inherit; font-size: 22px; letter-spacing: .15em; text-align: center; text-transform: uppercase;
+    padding: 12px; border: 3px solid var(--t3); border-radius: 6px; background: #fff; color: var(--t3); -webkit-user-select: text; user-select: text;
+  }
+  #gate p { color: var(--t3); font-size: 14px; min-height: 20px; margin: 8px 0; }
+  #gate button { width: 100%; font: inherit; font-weight: 900; font-size: 18px; padding: 14px; border: 0; border-radius: 6px; background: var(--t3); color: var(--t0); cursor: pointer; }
+
+  /* ---- snow, in square pixels ---- */
+  #snow { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+  #snow i { position: absolute; top: -2rem; left: var(--x); width: var(--s); height: var(--s); background: var(--t2); animation: snow var(--t) linear infinite; animation-delay: var(--d); }
+  @keyframes snow { to { transform: translate(var(--w), 110vh); } }
+
+  @media (orientation: portrait) {
+    main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #snow { display: none; }
+    .paper.feed, .tile.new, .win.tall canvas { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div id="snow" aria-hidden="true"></div>
+
+<div id="wall">
+  <header>
+    <h1>CHRISTMAS 2026</h1>
+    <span id="lost" role="status"></span>
+    <span id="count" class="hide"><b id="n">0</b><span id="nlabel">PHOTOS TONIGHT</span></span>
+    <button id="sound" type="button" aria-pressed="false">SOUND OFF</button>
+  </header>
+
+  <main>
+    <section id="stage">
+      <div id="printer" role="status" aria-live="polite">
+        <span id="led" class="off"></span>
+        <div id="big">CONNECTING…</div>
+        <div id="sub">Asking the relay.</div>
+        <div class="slot"></div>
+      </div>
+      <div id="chute"></div>
+    </section>
+    <section id="tiles" aria-label="Earlier prints"></section>
+  </main>
+
+  <footer>
+    <div id="factbox"><p id="fact"></p></div>
+    <div id="yours">SCAN TO<br>PRINT<br>YOURS</div>
+    <div id="qr"><canvas aria-label="QR code: scan to print your own photo"></canvas></div>
+  </footer>
+</div>
+
+<div id="gate" class="hide">
+  <form id="gateform">
+    <label for="code">Enter the code on the printer</label>
+    <small>Once, and the wall remembers it.</small>
+    <input id="code" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="32">
+    <p id="gateerr" role="alert"></p>
+    <button type="submit">Open the wall</button>
+  </form>
+</div>
+
+<script src="/tidbits.js"></script>
+<script>
+(function () {
+  'use strict';
+  var W = 160, FRAME = 144, ROW_BYTES = 40;
+  var STORE = 'gbprint-code';   // the same slot the guest page uses, so a screen that already has the code needs nothing
+  var POLL_MS = 2500, POLL_MAX_MS = 20000, FACT_MS = 15000;
+  var MAX_TILES = 23;           // older prints on screen at once; the relay sends no more than this plus the newest
+  var PAN_ROWS_PER_S = 24;      // how fast a long strip rolls past its window
+  var TONES = [[0xf4,0xf1,0xe6],[0xa8,0xa8,0x98],[0x60,0x62,0x58],[0x1f,0x2a,0x1a]];
+
+  var $ = function (id) { return document.getElementById(id); };
+  function el(tag, cls) { var e = document.createElement(tag); if (cls) e.className = cls; return e; }
+
+  // ---------- the code: from /wall#CODE (or ?k=), else remembered, else asked for ----------
+
+  var key = '', keyProven = false;
+  try { key = decodeURIComponent(location.hash.slice(1)); } catch (e) {}
+  if (!key) key = new URLSearchParams(location.search).get('k') || '';
+  try { if (!key) key = localStorage.getItem(STORE) || ''; } catch (e) {}
+  key = key.trim();
+  // This screen is on show all night, so the code comes out of the address bar. A browser that cannot
+  // remember it (some TVs) keeps it there instead, so a reload or a bookmark still opens the wall untouched.
+  function hideCode(saved) {
+    if (!saved || !(location.hash || location.search)) return;
+    try { history.replaceState(null, '', location.pathname); } catch (e) {}
+  }
+
+  function api(path) { return path + (path.indexOf('?') < 0 ? '?' : '&') + 'k=' + encodeURIComponent(key); }
+
+  function askCode(message) {
+    key = '';
+    $('gateerr').textContent = message || '';
+    $('gate').classList.remove('hide');
+    $('code').value = '';
+    try { $('code').focus(); } catch (e) {}
+  }
+  $('gateform').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var typed = $('code').value.trim();
+    if (!typed) return;
+    key = typed;
+    $('code').blur();
+    $('gateerr').textContent = 'Checking…';
+    poll();
+  });
+
+  // ---------- pictures: the same raw tile data the guest page draws ----------
+
+  var tileCache = {};   // id -> promise of tile bytes, only for prints on screen
+
+  function fetchTiles(id) {
+    if (!tileCache[id]) {
+      tileCache[id] = fetch(api('/api/gallery/' + id)).then(function (r) {
+        if (!r.ok) throw new Error('gone');
+        return r.arrayBuffer();
+      }).then(function (b) { return new Uint8Array(b); });
+      tileCache[id].catch(function () { delete tileCache[id]; });
+    }
+    return tileCache[id];
+  }
+
+  function paint(canvas, tiles) {
+    var rows = Math.min(canvas.height, Math.floor(tiles.length / ROW_BYTES));
+    var ctx = canvas.getContext('2d'), img = ctx.createImageData(W, rows);
+    for (var y = 0; y < rows; y++) {
+      for (var x = 0; x < W; x++) {
+        var off = ((y >> 3) * 20 + (x >> 3)) * 16 + (y & 7) * 2, mask = 0x80 >> (x & 7);
+        var t = TONES[(tiles[off] & mask ? 1 : 0) | (tiles[off + 1] & mask ? 2 : 0)];
+        var p = (y * W + x) * 4;
+        img.data[p] = t[0]; img.data[p + 1] = t[1]; img.data[p + 2] = t[2]; img.data[p + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  // A window with the print's canvas inside. Painted when the bytes arrive; a failed load is retried on a later poll.
+  function makeWin(photo) {
+    var win = el('div', 'win'), c = el('canvas');
+    c.width = W; c.height = photo.rows;
+    win.appendChild(c);
+    win.photo = photo;
+    load(win);
+    return win;
+  }
+  function load(win) {
+    if (win.painted || win.loading) return;
+    win.loading = true;
+    fetchTiles(win.photo.id).then(function (tiles) { paint(win.firstChild, tiles); win.painted = true; win.loading = false; },
+      function () { win.loading = false; });
+  }
+  // Shows the print at `s` screen pixels per printed pixel in a window at most maxH tall; longer ones roll.
+  function sizeWin(win, s, maxH) {
+    var rows = win.photo.rows, h = rows * s, c = win.firstChild, pan = Math.round(h - maxH);
+    c.style.width = W * s + 'px'; c.style.height = h + 'px';
+    win.style.width = W * s + 'px'; win.style.height = Math.min(h, maxH) + 'px';
+    if (pan > 0) {
+      win.style.setProperty('--pan', pan + 'px');
+      win.style.setProperty('--dur', Math.max(8, pan / s / PAN_ROWS_PER_S).toFixed(1) + 's');
+    }
+    win.classList.toggle('tall', pan > 0);
+  }
+
+  // ---------- layout: whole device pixels per printed pixel, so the dither stays even ----------
+
+  var photos = [];      // newest first, as the relay sent them
+  var loaded = false;   // true once the relay has answered
+  var feat = null;      // { id, paper, win, when, stamp } or the empty-state paper { id: '' }
+  var cells = {};       // id -> tile element
+  var drawn = '';       // what the tiles were last built from, to skip polls where nothing moved
+
+  function unit() { return parseFloat(getComputedStyle(document.documentElement).fontSize) || 10; }
+  function dpr() { return Math.max(1, Math.min(3, Math.round(window.devicePixelRatio || 1))); }
+  function snap(v) {
+    var d = dpr(), r = Math.max(1, Math.floor(v * d)) / d;
+    // A plain 720p TV has no half pixels to give; when whole steps would waste a fifth of the room, uneven pixels are the lesser evil.
+    if (d === 1 && r / v < 0.8) r = Math.floor(v * 2) / 2;
+    return r;
+  }
+
+  // Sizes the newest print first, then gives the printer's side just the width that needs (at most 46%),
+  // so the older prints get the rest. On a 1024-wide screen that is the difference between two columns and three.
+  function featScale() {
+    var u = unit(), main = $('wall').querySelector('main'), wide = window.innerWidth > window.innerHeight;
+    var pad = Math.round(u * 0.9), row = main.clientWidth - Math.round(u * 2);
+    var availW = (wide ? Math.floor(row * 0.46) : main.clientWidth) - 2 * pad;
+    var availH = $('chute').clientHeight - pad - Math.round(u * 2.6) - Math.round(u * 1.2);
+    var base = snap(Math.min(availW / W, availH / FRAME));
+    main.style.gridTemplateColumns = wide ? (W * base + 2 * pad + Math.round(u * 2)) + 'px minmax(0, 1fr)' : '';
+    return { pad: pad, availW: availW, availH: availH, base: base };
+  }
+
+  function sizeFeatured() {
+    if (!feat) return;
+    var f = featScale(), rows = feat.id ? feat.win.photo.rows : FRAME;
+    var s = snap(Math.min(f.availW / W, f.availH / rows));
+    // Shown whole while that keeps it at least half the usual size; past that it is too thin to see, so it rolls instead.
+    if (s < f.base * 0.5) s = snap(f.base * 0.7);
+    feat.paper.style.padding = f.pad + 'px ' + f.pad + 'px 0';
+    if (feat.id) sizeWin(feat.win, s, Math.max(FRAME, Math.floor(f.availH)));
+    else { feat.win.style.width = W * s + 'px'; feat.win.style.height = FRAME * s + 'px'; }
+  }
+
+  function setFeatured(photo, animate) {
+    var paper = el('div', 'paper' + (animate ? ' feed' : '')), cap = el('div', 'cap');
+    feat = { id: photo ? photo.id : '', paper: paper, when: el('span'), stamp: el('span', 'stamp') };
+    if (photo) feat.win = makeWin(photo);
+    else {
+      feat.win = el('div', 'win blank');
+      feat.win.innerHTML = '<div><i></i><b>NO PRINTS YET</b><span>Be the first.</span></div>';
+      feat.when.textContent = 'YOUR PHOTO HERE';
+    }
+    cap.appendChild(feat.when); cap.appendChild(feat.stamp);
+    paper.appendChild(feat.win); paper.appendChild(cap);
+    $('chute').textContent = '';
+    $('chute').appendChild(paper);
+    sizeFeatured();
+  }
+
+  function clock(t) {
+    try { return new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toUpperCase(); } catch (e) { return ''; }
+  }
+  function stampFeatured(photo) {
+    feat.when.textContent = clock(photo.t);
+    feat.stamp.textContent = photo.state === 'printing' ? 'PRINTING' : photo.state === 'queued' ? 'IN LINE' : '';
+    feat.stamp.classList.toggle('busy', photo.state === 'printing');
+    load(feat.win);
+  }
+
+  // The biggest tiles that still leave room for the prints there are (up to fifteen; past that the oldest drop off).
+  function gridFor(count) {
+    // Quarter-pixel steps: with whole steps, a TV browser whose toolbars eat some height fell back to two or three big tiles.
+    var box = $('tiles'), u = unit(), d = dpr() * 4;
+    var start = Math.max(1, Math.round(featScale().base * 0.7 * d));   // also settles the column widths, so measure after it
+    var bw = box.clientWidth - 4, bh = box.clientHeight - 4, gap = Math.round(u * 1.1);
+    var need = count ? Math.min(count, 15) : 8, g = null;
+    for (var k = start; k >= 1; k--) {
+      var s = k / d, pad = Math.max(3, Math.round(s * 3)), cw = W * s + 2 * pad, ch = FRAME * s + 2 * pad;
+      g = { s: s, pad: pad, gap: gap, cw: cw, ch: ch, cols: Math.max(1, Math.floor((bw + gap) / (cw + gap))), rows: Math.max(1, Math.floor((bh + gap) / (ch + gap))) };
+      // Never smaller than about a twelfth of the screen's width each, or they cannot be made out from across a room.
+      if (g.cols * g.rows >= need || W * (k - 1) / d < window.innerWidth * 0.08) break;
+    }
+    g.slots = Math.min(g.cols * g.rows, MAX_TILES);
+    return g;
+  }
+
+  function setTiles(older, quiet) {
+    var box = $('tiles'), g = gridFor(older.length), show = older.slice(0, g.slots);
+    var sig = show.map(function (p) { return p.id; }).join() + '|' + [g.s, g.cols, g.slots].join();
+    if (sig === drawn) { for (var id0 in cells) load(cells[id0].win); return; }
+    drawn = sig;
+
+    var before = {}, want = {}, id;
+    show.forEach(function (p) { want[p.id] = true; });
+    for (id in cells) {
+      if (want[id]) before[id] = cells[id].getBoundingClientRect();
+      else { box.removeChild(cells[id]); delete cells[id]; }
+    }
+    Array.prototype.slice.call(box.querySelectorAll('.ghost')).forEach(function (n) { box.removeChild(n); });
+
+    box.style.gridTemplateColumns = 'repeat(' + g.cols + ', ' + g.cw + 'px)';
+    box.style.gridAutoRows = g.ch + 'px';
+    box.style.gridGap = g.gap + 'px';
+    show.forEach(function (p) {
+      var cell = cells[p.id], fresh = !cell;
+      if (fresh) {
+        cell = cells[p.id] = el('div', 'tile');
+        cell.win = makeWin(p);
+        var frame = el('div', 'frame');
+        frame.appendChild(cell.win);
+        cell.appendChild(frame);
+      }
+      cell.classList.toggle('new', fresh && !quiet);
+      cell.firstChild.style.padding = g.pad + 'px';
+      sizeWin(cell.win, g.s, FRAME * g.s);
+      box.appendChild(cell);   // in order, newest first
+    });
+    // Empty places are drawn as waiting frames, so a quiet wall still looks like a wall.
+    for (var n = show.length; n < g.slots; n++) box.appendChild(el('div', 'ghost'));
+
+    // Tiles that were already up slide to their new places rather than jump.
+    if (quiet) return;
+    var moved = [];
+    for (id in before) {
+      var now = cells[id].getBoundingClientRect(), dx = before[id].left - now.left, dy = before[id].top - now.top;
+      if (!dx && !dy) continue;
+      cells[id].style.transition = 'none';
+      cells[id].style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+      moved.push(cells[id]);
+    }
+    if (!moved.length) return;
+    void box.offsetWidth;
+    moved.forEach(function (c) { c.style.transition = 'transform .7s cubic-bezier(.2,.8,.2,1)'; c.style.transform = ''; });
+  }
+
+  function relayout() {
+    if (!loaded) return;
+    drawQr();
+    sizeFeatured();
+    setTiles(photos.slice(1), true);
+    fitFact();
+  }
+  var resizeTimer = 0;
+  window.addEventListener('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(relayout, 150); });
+
+  // ---------- QR code for the guest link: byte mode, error correction M, versions 1 to 10 (213 bytes) ----------
+
+  // qr-begin
+  // Returns the code as rows of 0/1 (1 = dark), or null when the text is too long.
+  function qrMatrix(text) {
+    var EC = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26];           // error-correction bytes per block, by version
+    var BLOCKS = [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5];
+    var TOTAL = [0, 26, 44, 70, 100, 134, 172, 196, 242, 292, 346];  // bytes in the whole symbol
+    var ALIGN = [[], [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]];
+    var utf = unescape(encodeURIComponent(text)), bytes = [], i, j, x, y;
+    for (i = 0; i < utf.length; i++) bytes.push(utf.charCodeAt(i));
+
+    // The smallest version that holds it.
+    var ver = 0, dataLen = 0;
+    for (var v = 1; v <= 10 && !ver; v++) {
+      dataLen = TOTAL[v] - EC[v] * BLOCKS[v];
+      if (4 + (v < 10 ? 8 : 16) + 8 * bytes.length <= dataLen * 8) ver = v;
+    }
+    if (!ver) return null;
+
+    var bits = [];
+    function put(val, len) { for (var b = len - 1; b >= 0; b--) bits.push((val >>> b) & 1); }
+    put(4, 4);                               // byte mode
+    put(bytes.length, ver < 10 ? 8 : 16);
+    for (i = 0; i < bytes.length; i++) put(bytes[i], 8);
+    put(0, Math.min(4, dataLen * 8 - bits.length));
+    while (bits.length % 8) bits.push(0);
+    var data = [];
+    for (i = 0; i < bits.length; i += 8) { var one = 0; for (j = 0; j < 8; j++) one = (one << 1) | bits[i + j]; data.push(one); }
+    for (i = 0; data.length < dataLen; i++) data.push(i % 2 ? 0x11 : 0xec);
+
+    // Reed-Solomon over GF(256), polynomial 0x11d.
+    function mul(a, b) { var z = 0; for (var k = 7; k >= 0; k--) { z = (z << 1) ^ ((z >>> 7) * 0x11d); z ^= ((b >>> k) & 1) * a; } return z; }
+    var deg = EC[ver], gen = [], root = 1;
+    for (i = 0; i < deg; i++) gen.push(i === deg - 1 ? 1 : 0);
+    for (i = 0; i < deg; i++) {
+      for (j = 0; j < deg; j++) { gen[j] = mul(gen[j], root); if (j + 1 < deg) gen[j] ^= gen[j + 1]; }
+      root = mul(root, 2);
+    }
+    function remainder(block) {
+      var rem = [], k;
+      for (k = 0; k < deg; k++) rem.push(0);
+      block.forEach(function (b) { var f = b ^ rem.shift(); rem.push(0); for (k = 0; k < deg; k++) rem[k] ^= mul(gen[k], f); });
+      return rem;
+    }
+    // Split into blocks (the short ones first), then deal the bytes out one from each block in turn.
+    var nb = BLOCKS[ver], shortLen = Math.floor(dataLen / nb), longs = dataLen % nb, blocks = [], ecs = [], at = 0;
+    for (i = 0; i < nb; i++) {
+      var len = shortLen + (i >= nb - longs ? 1 : 0);
+      blocks.push(data.slice(at, at + len)); ecs.push(remainder(blocks[i])); at += len;
+    }
+    var all = [];
+    for (i = 0; i <= shortLen; i++) for (j = 0; j < nb; j++) if (i < blocks[j].length) all.push(blocks[j][i]);
+    for (i = 0; i < deg; i++) for (j = 0; j < nb; j++) all.push(ecs[j][i]);
+
+    var n = ver * 4 + 17, m = [], fn = [];   // modules, and which of them are fixed patterns
+    for (y = 0; y < n; y++) { m.push([]); fn.push([]); for (x = 0; x < n; x++) { m[y].push(0); fn[y].push(0); } }
+    function set(px, py, dark) { m[py][px] = dark ? 1 : 0; fn[py][px] = 1; }
+    for (i = 0; i < n; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }                 // timing
+    [[3, 3], [n - 4, 3], [3, n - 4]].forEach(function (c) {                                    // finders and their margins
+      for (var dy = -4; dy <= 4; dy++) for (var dx = -4; dx <= 4; dx++) {
+        var fx = c[0] + dx, fy = c[1] + dy, dist = Math.max(Math.abs(dx), Math.abs(dy));
+        if (fx >= 0 && fx < n && fy >= 0 && fy < n) set(fx, fy, dist !== 2 && dist !== 4);
+      }
+    });
+    var al = ALIGN[ver];
+    for (i = 0; i < al.length; i++) for (j = 0; j < al.length; j++) {
+      if ((i === 0 && j === 0) || (i === 0 && j === al.length - 1) || (i === al.length - 1 && j === 0)) continue;   // finders live there
+      for (y = -2; y <= 2; y++) for (x = -2; x <= 2; x++) set(al[i] + x, al[j] + y, Math.max(Math.abs(x), Math.abs(y)) !== 1);
+    }
+    function format(mask) {   // level M is 00, so the five data bits are just the mask number
+      var rem = mask, k;
+      for (k = 0; k < 10; k++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+      var f = ((mask << 10) | rem) ^ 0x5412;
+      function bit(b) { return (f >>> b) & 1; }
+      for (k = 0; k <= 5; k++) set(8, k, bit(k));
+      set(8, 7, bit(6)); set(8, 8, bit(7)); set(7, 8, bit(8));
+      for (k = 9; k < 15; k++) set(14 - k, 8, bit(k));
+      for (k = 0; k < 8; k++) set(n - 1 - k, 8, bit(k));
+      for (k = 8; k < 15; k++) set(8, n - 15 + k, bit(k));
+      set(8, n - 8, 1);
+    }
+    format(0);   // reserves the cells; the real bits go in once a mask is chosen
+    if (ver >= 7) {
+      var vr = ver;
+      for (i = 0; i < 12; i++) vr = (vr << 1) ^ ((vr >>> 11) * 0x1f25);
+      var vbits = (ver << 12) | vr;
+      for (i = 0; i < 18; i++) { var a = n - 11 + i % 3, b = Math.floor(i / 3); set(a, b, (vbits >>> i) & 1); set(b, a, (vbits >>> i) & 1); }
+    }
+    // The data snakes up and down in two-module columns from the bottom right.
+    var k = 0;
+    for (var right = n - 1; right >= 1; right -= 2) {
+      if (right === 6) right = 5;
+      for (var vert = 0; vert < n; vert++) for (j = 0; j < 2; j++) {
+        x = right - j; y = ((right + 1) & 2) === 0 ? n - 1 - vert : vert;
+        if (!fn[y][x] && k < all.length * 8) { m[y][x] = (all[k >>> 3] >>> (7 - (k & 7))) & 1; k++; }
+      }
+    }
+    function flip(mask) {
+      for (var fy = 0; fy < n; fy++) for (var fx = 0; fx < n; fx++) {
+        if (fn[fy][fx]) continue;
+        var p = fx * fy, hit;
+        if (mask === 0) hit = (fx + fy) % 2; else if (mask === 1) hit = fy % 2; else if (mask === 2) hit = fx % 3;
+        else if (mask === 3) hit = (fx + fy) % 3; else if (mask === 4) hit = (Math.floor(fx / 3) + Math.floor(fy / 2)) % 2;
+        else if (mask === 5) hit = p % 2 + p % 3; else if (mask === 6) hit = (p % 2 + p % 3) % 2; else hit = ((fx + fy) % 2 + p % 3) % 2;
+        if (hit === 0) m[fy][fx] ^= 1;
+      }
+    }
+    // The standard's four penalties: long runs, 2x2 blocks, finder look-alikes, and too much of one shade.
+    function penalty() {
+      var score = 0, dark = 0, px, py, line, t;
+      for (t = 0; t < 2; t++) for (py = 0; py < n; py++) {
+        line = '';
+        for (px = 0; px < n; px++) line += t ? m[px][py] : m[py][px];
+        line.replace(/0{5,}|1{5,}/g, function (run) { score += run.length - 2; return run; });
+        for (px = 0; px + 11 <= n; px++) { var w = line.substr(px, 11); if (w === '10111010000' || w === '00001011101') score += 40; }
+      }
+      for (py = 0; py < n; py++) for (px = 0; px < n; px++) {
+        dark += m[py][px];
+        if (px + 1 < n && py + 1 < n && m[py][px] === m[py][px + 1] && m[py][px] === m[py + 1][px] && m[py][px] === m[py + 1][px + 1]) score += 3;
+      }
+      return score + 10 * Math.floor(Math.abs(dark * 20 - n * n * 10) / (n * n));
+    }
+    var best = 0, least = Infinity;
+    for (var mask = 0; mask < 8; mask++) {
+      flip(mask); format(mask);
+      var sc = penalty();
+      if (sc < least) { least = sc; best = mask; }
+      flip(mask);
+    }
+    flip(best); format(best);
+    return m;
+  }
+  // qr-end
+
+  var joinUrl = '';
+  // Whole device pixels per module, dark on light, with the four-module quiet margin drawn in.
+  function drawQr() {
+    var card = $('qr'), c = card.firstChild, m = joinUrl ? qrMatrix(joinUrl) : null;
+    if (!m) { document.body.classList.remove('qr'); return; }
+    var n = m.length + 8, d = window.devicePixelRatio || 1, px = Math.max(1, Math.floor(card.clientWidth * d / n));
+    c.width = c.height = n * px;
+    c.style.width = c.style.height = n * px / d + 'px';
+    var ctx = c.getContext('2d');
+    ctx.fillStyle = '#f4f1e6'; ctx.fillRect(0, 0, n * px, n * px);
+    ctx.fillStyle = '#1f2a1a';
+    for (var y = 0; y < m.length; y++) for (var x = 0; x < m.length; x++) if (m[y][x]) ctx.fillRect((x + 4) * px, (y + 4) * px, px, px);
+  }
+
+  // ---------- what the relay said ----------
+
+  function showStatus(j) {
+    var q = j.queued || 0, line = q ? q + ' WAITING IN LINE' : '', big, sub, led = 'on';
+    if (!j.online) { big = 'PRINTER OFFLINE'; sub = q ? line.toLowerCase() + ', safe until it is back' : 'Photos you send will wait for it.'; led = 'off'; }
+    else if (j.paused) { big = 'PRINTING PAUSED'; sub = q ? line.toLowerCase() : 'The host has paused the printer.'; led = 'off'; }
+    else if (j.trouble === 'missing') { big = 'CHECK THE PRINTER'; sub = 'It is not answering.' + (q ? ' ' + q + ' waiting.' : ''); led = 'off'; }
+    else if (j.printing) { big = 'PRINTING NOW'; sub = q ? line.toLowerCase() : 'Hot off a 28-year-old press.'; led = 'busy'; }
+    else if (q) { big = line; sub = 'The printer is getting to it.'; led = 'busy'; }
+    else { big = 'READY'; sub = 'Send a photo from your phone.'; }
+    $('big').textContent = big; $('sub').textContent = sub;
+    $('led').className = led === 'on' ? '' : led;
+  }
+
+  function apply(j) {
+    var list = (j.photos || []).slice(0, MAX_TILES + 1), first = !loaded, known = {}, arrived = false;
+    photos.forEach(function (p) { known[p.id] = true; });
+    list.forEach(function (p) { if (!known[p.id]) arrived = true; });
+    photos = list;
+    loaded = true;
+    // Bytes are only kept for prints still on screen.
+    var keep = {};
+    list.forEach(function (p) { keep[p.id] = true; });
+    for (var id in tileCache) if (!keep[id]) delete tileCache[id];
+
+    // The relay hands over the guest code (never the host's, whichever one opened this wall) for the scan-to-join link.
+    var url = j.join ? (location.origin || location.protocol + '//' + location.host) + '/?k=' + encodeURIComponent(j.join) : '';
+    if (url !== joinUrl) {
+      joinUrl = url;
+      document.body.classList.toggle('qr', !!url);
+      drawQr();
+      fitFact();
+    }
+
+    var top = list[0];
+    // The paper feeds out for a print the wall has not shown before, not when the host removes one and an older print moves up.
+    if (!feat || feat.id !== (top ? top.id : '')) setFeatured(top, first || !top || !known[top.id]);
+    if (top) stampFeatured(top);
+    setTiles(list.slice(1), first);
+
+    showStatus(j);
+    var n = j.tonight || 0;
+    $('n').textContent = n;
+    $('nlabel').textContent = n === 1 ? 'PHOTO TONIGHT' : 'PHOTOS TONIGHT';
+    $('count').classList.toggle('hide', !n);
+    if (!first && arrived) blip();
+  }
+
+  // ---------- polling, with a growing pause while the relay is away ----------
+
+  var pollTimer = 0, inFlight = false, fails = 0;
+
+  function later(ms) { clearTimeout(pollTimer); pollTimer = setTimeout(poll, ms); }
+
+  function poll() {
+    clearTimeout(pollTimer);
+    if (inFlight || !key) return;
+    if (document.hidden) return later(POLL_MS);
+    inFlight = true;
+    var ctl = window.AbortController ? new AbortController() : null;
+    var giveUp = setTimeout(function () { if (ctl) ctl.abort(); }, 8000);
+    fetch(api('/api/wall'), { cache: 'no-store', signal: ctl ? ctl.signal : undefined }).then(function (r) {
+      if (r.status === 403 || r.status === 429) {
+        return r.json().catch(function () { return {}; }).then(function (e) { throw { status: r.status, msg: e.error }; });
+      }
+      if (!r.ok) throw new Error('relay ' + r.status);
+      return r.json();
+    }).then(function (j) {
+      clearTimeout(giveUp); inFlight = false; fails = 0;
+      if (!keyProven) {
+        keyProven = true;
+        var saved = false;
+        try { localStorage.setItem(STORE, key); saved = localStorage.getItem(STORE) === key; } catch (e) {}
+        hideCode(saved);
+        $('gate').classList.add('hide');
+      }
+      $('lost').textContent = '';
+      $('printer').classList.remove('stale');
+      apply(j);
+      later(POLL_MS);
+    }).catch(function (e) {
+      clearTimeout(giveUp); inFlight = false;
+      // A wrong code must stop here: every further try counts against this address on the relay.
+      if (e && e.status === 403) { keyProven = false; hideCode(true); return askCode(e.msg); }
+      if (e && e.status === 429 && !keyProven) { $('gate').classList.remove('hide'); $('gateerr').textContent = e.msg || 'Too many wrong codes. Try again in a few minutes.'; return later(30000); }
+      fails += 1;
+      if (fails >= 2) {
+        $('lost').textContent = 'RECONNECTING…';
+        $('printer').classList.add('stale');
+        if (!loaded || fails >= 4) { $('big').textContent = 'RECONNECTING…'; $('sub').textContent = 'Lost touch with the relay.'; $('led').className = 'off'; }
+      }
+      later(Math.min(POLL_MAX_MS, POLL_MS * Math.pow(2, Math.min(fails - 1, 4))));
+    });
+  }
+
+  // ---------- facts and jokes: the guest page's list, one every 15 seconds ----------
+
+  var facts = window.TIDBITS && window.TIDBITS.length ? window.TIDBITS : [];
+  var factAt = Math.floor(Math.random() * (facts.length || 1));
+  var factStep = [7, 11, 13, 5].filter(function (n) { return facts.length % n; })[0] || 1;   // visits every entry before repeating
+
+  // Short ones are set large; a long one shrinks until it fits its box, rather than pushing the layout around.
+  function fitFact() {
+    var p = $('fact'), box = $('factbox'), size = unit() * 3, least = unit() * 1.4;
+    p.style.fontSize = '';
+    while (p.scrollHeight > box.clientHeight && size > least) { size *= 0.94; p.style.fontSize = size + 'px'; }
+  }
+  function nextFact() {
+    if (!facts.length) return;
+    var p = $('fact');
+    p.classList.add('out');
+    setTimeout(function () {
+      factAt = (factAt + factStep) % facts.length;
+      p.textContent = facts[factAt];
+      fitFact();
+      p.classList.remove('out');
+    }, 550);
+  }
+  if (facts.length) { $('fact').textContent = facts[factAt]; setInterval(nextFact, FACT_MS); }
+
+  // ---------- keep the screen on ----------
+
+  var lock = null;
+  function stayAwake() {
+    if (lock || document.hidden || !('wakeLock' in navigator)) return;
+    try {
+      navigator.wakeLock.request('screen').then(function (l) {
+        lock = l;
+        l.addEventListener('release', function () { lock = null; });
+      }).catch(function () {});
+    } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    stayAwake();   // the lock is dropped whenever the page is hidden
+    poll();
+  });
+  document.addEventListener('pointerdown', stayAwake);   // some browsers only grant it after a touch
+
+  // ---------- optional blip when a print lands: off until the host turns it on ----------
+
+  var audio = null, soundOn = false;
+  function note(freq, at, len) {
+    var o = audio.createOscillator(), g = audio.createGain();
+    o.type = 'square'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.linearRampToValueAtTime(0.05, at + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+    o.connect(g); g.connect(audio.destination);
+    o.start(at); o.stop(at + len + 0.02);
+  }
+  function blip() {
+    if (!soundOn || !audio) return;
+    try {
+      if (audio.state === 'suspended') audio.resume();
+      var at = audio.currentTime + 0.03;
+      note(784, at, 0.1); note(1175, at + 0.11, 0.22);
+    } catch (e) {}
+  }
+  $('sound').addEventListener('click', function () {
+    soundOn = !soundOn;
+    if (soundOn) {
+      try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) { soundOn = false; }
+    }
+    this.textContent = soundOn ? 'SOUND ON' : 'SOUND OFF';
+    this.classList.toggle('on', soundOn);
+    this.setAttribute('aria-pressed', soundOn ? 'true' : 'false');
+    blip();
+  });
+
+  // ---------- snow ----------
+
+  (function () {
+    var box = $('snow');
+    for (var i = 0; i < 16; i++) {
+      var f = el('i');
+      f.style.setProperty('--x', (Math.random() * 100).toFixed(1) + '%');
+      f.style.setProperty('--s', (0.4 + Math.random() * 0.5).toFixed(2) + 'rem');
+      f.style.setProperty('--t', (16 + Math.random() * 18).toFixed(1) + 's');
+      f.style.setProperty('--d', (-Math.random() * 30).toFixed(1) + 's');
+      f.style.setProperty('--w', (Math.random() * 12 - 6).toFixed(1) + 'vw');
+      box.appendChild(f);
+    }
+  })();
+
+  fitFact();
+  stayAwake();
+  if (key) poll(); else askCode('');
+})();
+</script>
+</body>
+</html>

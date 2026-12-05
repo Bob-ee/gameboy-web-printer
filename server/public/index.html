@@ -211,10 +211,22 @@
   #textrow { display: flex; gap: 8px; margin-bottom: 8px; }
   #textin { flex: 1 1 0; min-width: 0; font: inherit; font-size: 16px; padding: 8px 10px; border: 2px solid var(--lcd-dark); border-radius: 10px; background: #fff; color: var(--ink); }
   #textrow button { padding: 8px 16px; }
+
+  /* ---- startup moment over a print being sent: a little dot-matrix screen in the four print shades ---- */
+  #boot {
+    position: fixed; inset: 0; z-index: 20; overflow: hidden; cursor: pointer; background-color: #f4f1e6;
+    background-image: linear-gradient(to right, #a8a89859 1px, transparent 1px), linear-gradient(to bottom, #a8a89859 1px, transparent 1px);
+    background-size: var(--px, 6px) var(--px, 6px); box-shadow: inset 0 0 0 6px #606258;
+    transition: opacity .3s linear;
+  }
+  #boot.out { opacity: 0; }
+  #bootmark { position: absolute; display: block; }
+  @keyframes bootdrop { from { transform: translateY(var(--from)); } to { transform: translateY(0); } }
 </style>
 </head>
 <body>
 <div id="snow" aria-hidden="true"></div>
+<div id="boot" class="hide" aria-hidden="true"><canvas id="bootmark"></canvas></div>
 <main>
 
   <!-- ================= HOME ================= -->
@@ -383,6 +395,7 @@
   </div>
 </div>
 
+<script src="/tidbits.js"></script>
 <script>
 (function () {
   'use strict';
@@ -432,66 +445,8 @@
     'Done! Handle with care, it fades like a receipt.'
   ];
   function pick(list) { return list[Math.floor(Math.random() * list.length)]; }
-  // Shown under the status line while a guest waits in line or watches their photo print: one every few seconds.
-  var TIDBITS = [
-    'Fun fact: the Game Boy Printer came out in 1998 and runs on six AA batteries.',
-    'Fun fact: the 1999 Guinness Book of Records listed the Game Boy Camera as the world\'s smallest digital camera.',
-    'Fun fact: a Game Boy Camera photo is 128 by 112 pixels. That is about 0.014 megapixels.',
-    'Fun fact: the Game Boy Camera could hold 30 photos. Choose wisely.',
-    'Fun fact: the camera\'s lens swivels 180 degrees. Selfies, in 1998.',
-    'Fun fact: the cover of Neil Young\'s album Silver & Gold is a Game Boy Camera photo taken by his daughter Amber.',
-    'Fun fact: your photo travels to the printer at about one kilobyte per second.',
-    'Fun fact: every print is 160 pixels wide and uses exactly four shades.',
-    'Fun fact: the printer has no ink. It prints by heating special paper, like a receipt.',
-    'Fun fact: in Japan these were called the Pocket Printer and the Pocket Camera.',
-    'Fun fact: the original Game Boy came out in 1989 with a screen in four shades of green.',
-    'Fun fact: the Game Boy screen is 160 by 144 pixels. Your phone has a few more.',
-    'Fun fact: in 1993 cosmonaut Aleksandr Serebrov took a Game Boy to the Mir space station and played Tetris in orbit.',
-    'Fun fact: a Game Boy badly burned in the Gulf War still worked. Nintendo kept it running Tetris in its New York store until 2023.',
-    'Fun fact: the Game Boy and Game Boy Color together sold 118.69 million units.',
-    'Fun fact: the Game Boy has 8 kilobytes of working memory. One photo from your phone is hundreds of times bigger.',
-    'Fun fact: the Game Boy Color could show 56 colors at once, chosen from 32,768. It felt like the future.',
-    'Fun fact: Pokémon started on the Game Boy in 1996. Pokémon Yellow could print Pokédex entries as stickers on this printer.',
-    'Fun fact: Zelda: Link\'s Awakening DX hid a photographer in the game. He takes up to 12 pictures you can print.',
-    'Fun fact: the Game Boy Pocket ran on just two AAA batteries.',
-    'Fun fact: Game Boy creator Gunpei Yokoi called his approach "lateral thinking with withered technology". Cheap old parts, clever ideas.',
-    'Fun fact: the Game Boy Camera and Printer went on sale in Japan on the same day, February 21, 1998.',
-    'Fun fact: Game Boy Printer paper is 38 millimeters wide and has a sticky back. Every print was a sticker.',
-    'Fun fact: the Game Boy Camera cost about 50 dollars when it launched in the US in 1998.',
-    'Fun fact: 110 games could use the Game Boy Printer, but only 35 of them were released outside Japan.',
-    'Fun fact: Hirokazu Tanaka, who helped design the Game Boy Camera and Printer, also wrote the music for Metroid.',
-    'Fun fact: in 2017 an astronomy student photographed Jupiter with a Game Boy Camera through a telescope built in 1838.',
-    'Fun fact: the Tetris cartridge that went to Mir spent 196 days in space and circled the Earth more than 3,000 times.',
-    'Fun fact: Guinness World Records lists Tetris on the Game Boy as the first video game played in space.',
-    'Fun fact: the space-flown Game Boy was sold at auction in 2011 for 1,220 dollars.',
-    'Fun fact: Tetris came in the box with the Game Boy in North America and Europe. It sold more than 35 million copies.',
-    'Fun fact: the famous Tetris tune on the Game Boy is a Russian folk song called Korobeiniki.',
-    'Fun fact: inside Nintendo the Game Boy was code-named Dot Matrix Game. That is why its model number is DMG-01.',
-    'Fun fact: the Game Boy joined the National Toy Hall of Fame in 2009.',
-    'Fun fact: the first batch of Game Boys in Japan sold out in about two weeks.',
-    'Fun fact: the Game Boy makes all its music with just four sound channels.',
-    'Fun fact: the Game Boy Light of 1998 was the first Game Boy with a light-up screen. It was only sold in Japan.',
-    'Fun fact: the letters in the Game Boy Color logo match its first five shell colors: Berry, Grape, Kiwi, Dandelion and Teal.',
-    'Fun fact: hold a direction and a button while a Game Boy Color starts up and old gray games get one of 12 color palettes.',
-    'Fun fact: the Game Boy Color has an infrared port, so two of them can swap data with no cable.',
-    'Fun fact: LEGO released a 421-piece Game Boy in October 2025. It does not print photos.',
-    'Fun fact: the first Pokémon games, Red and Green, came out in Japan on February 27, 1996.',
-    'Why did the Game Boy get coal for Christmas? It kept pressing everyone\'s buttons.',
-    'What do elves use to take selfies? Their elf-phones. This is the other option.',
-    'What is Santa\'s favorite game? Anything with a sleigh-ve file.',
-    'Why is the printer so calm? It has been through a lot of paper cuts.',
-    'Santa checks his list twice. This printer checks every 640 bytes.',
-    'How does a snowman get to the party? By icicle. How does your photo get to the printer? Slowly.',
-    'What did the Game Boy say to the smartphone? "Call me when your battery lasts 15 hours."',
-    'The printer does not judge your photo. It only has four shades to judge it with.',
-    'Your phone has three cameras. The Game Boy Camera has one, and it is doing its best.',
-    'No filters were harmed in the making of this print. There is only one filter.',
-    'Rudolph\'s nose would print as dark gray. Sorry, Rudolph.',
-    'This is the only printer at the party that never asks for cyan.',
-    'Somewhere, a 1998 engineer is very proud right now.',
-    'Blow on the cartridge. It does nothing, but it is tradition.',
-    'Please do not shake the print like a Polaroid. It will not help. It also will not hurt.'
-  ];
+  // Facts and jokes shown while a guest waits: the list lives in /tidbits.js, which the party wall shares. An empty line if it did not load.
+  var TIDBITS = window.TIDBITS && window.TIDBITS.length ? window.TIDBITS : [''];
   var tidbitAt = Math.floor(Math.random() * TIDBITS.length), tidbitStep = pick([5, 7, 11, 13].filter(function (n) { return TIDBITS.length % n; }));   // steps that visit every entry before repeating
   function nextTidbit() { tidbitAt = (tidbitAt + tidbitStep) % TIDBITS.length; return TIDBITS[tidbitAt]; }
   // Home screen, when nothing is printing: one fact or joke, a new one every 12 seconds or on a tap.
@@ -1381,6 +1336,97 @@
     return tiles;
   }
 
+  // ---------- startup moment ----------
+  // Plays on top of a print being sent and never holds it up. The wordmark, letters and chime are our own.
+
+  // 5x7 letters, one number per row, bit 4 is the left column.
+  var BOOT_FONT = {
+    C: [14,17,16,16,16,17,14], H: [17,17,17,31,17,17,17], R: [30,17,17,30,20,18,17], I: [31,4,4,4,4,4,31],
+    S: [15,16,16,14,1,1,30], T: [31,4,4,4,4,4,4], M: [17,27,21,21,17,17,17], A: [14,17,17,31,17,17,17],
+    '2': [14,17,1,2,4,8,31], '0': [14,17,19,21,25,17,14], '6': [14,16,16,30,17,17,14]
+  };
+  var BOOT_LINES = ['CHRISTMAS', '2026'];
+  var BOOT_COLS = 53, BOOT_ROWS = 17;   // 9 letters across, two lines down
+  var BOOT_CHIME = [783.99, 987.77, 1174.66, 1567.98];   // G5 B5 D6 G6, rising
+  var audio = null, chimeOut = null, bootTimers = [];
+
+  // Must be called straight from the tap: iOS only lets sound start from there. Never throws.
+  function chime(delay) {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audio) audio = new AC();
+      if (audio.state !== 'running') { var woke = audio.resume(); if (woke && woke.catch) woke.catch(function () {}); }
+      var out = audio.createGain(), t = audio.currentTime + delay;
+      out.gain.value = 0.1; out.connect(audio.destination);
+      BOOT_CHIME.forEach(function (hz, i) {
+        var at = t + i * 0.085, len = i === BOOT_CHIME.length - 1 ? 0.42 : 0.085;   // the top note rings on
+        var osc = audio.createOscillator(), env = audio.createGain();
+        osc.type = 'square'; osc.frequency.value = hz;
+        env.gain.setValueAtTime(0, at);
+        env.gain.linearRampToValueAtTime(1, at + 0.008);
+        env.gain.exponentialRampToValueAtTime(0.001, at + len);
+        osc.connect(env); env.connect(out);
+        osc.start(at); osc.stop(at + len + 0.02);
+      });
+      chimeOut = out;
+    } catch (e) {}
+  }
+
+  function bootDraw(mark, px) {
+    var d = Math.ceil(window.devicePixelRatio || 1), c = mark.getContext('2d');
+    mark.width = BOOT_COLS * px * d; mark.height = BOOT_ROWS * px * d;
+    mark.style.width = BOOT_COLS * px + 'px'; mark.style.height = BOOT_ROWS * px + 'px';
+    // One short of the cell, so the screen's grid shows between the dots.
+    function dots(x, y, n) { for (var i = 0; i < n; i++) c.fillRect(((x + i) * px + 1) * d, (y * px + 1) * d, (px - 1) * d, (px - 1) * d); }
+    c.fillStyle = '#1f2a1a';
+    BOOT_LINES.forEach(function (text, line) {
+      var x0 = Math.floor((BOOT_COLS - (text.length * 6 - 1)) / 2);
+      text.split('').forEach(function (ch, n) {
+        BOOT_FONT[ch].forEach(function (bits, y) {
+          for (var x = 0; x < 5; x++) if (bits & (16 >> x)) dots(x0 + n * 6 + x, line * 10 + y, 1);
+        });
+      });
+    });
+    // Bars either side of the year, in the two middle shades.
+    [['#606258', 13], ['#a8a898', 14]].forEach(function (bar) { c.fillStyle = bar[0]; dots(0, bar[1], 12); dots(BOOT_COLS - 12, bar[1], 12); });
+  }
+
+  function bootStart() {
+    var el = $('boot'), mark = $('bootmark');
+    var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    bootEnd(true);
+    chime(still ? 0.3 : 1.55);   // lands just after the wordmark stops
+    try {
+      var vw = window.innerWidth, vh = window.innerHeight;
+      var px = clamp(Math.floor(vw * 0.86 / BOOT_COLS), 2, 10);
+      bootDraw(mark, px);
+      // Everything sits on whole dots, the drop included.
+      var left = Math.round((vw - BOOT_COLS * px) / 2 / px) * px, top = Math.round((vh - BOOT_ROWS * px) / 2 / px) * px;
+      var fall = top + BOOT_ROWS * px;
+      el.style.setProperty('--px', px + 'px');
+      mark.style.left = left + 'px'; mark.style.top = top + 'px';
+      mark.style.setProperty('--from', -fall + 'px');
+      mark.style.animation = 'none';
+      el.classList.remove('hide'); el.classList.remove('out');
+      void mark.offsetWidth;   // so the drop restarts on a second print
+      if (!still) mark.style.animation = 'bootdrop 1.5s steps(' + fall / px + ') both';
+    } catch (e) { bootEnd(false); return; }
+    bootTimers = [
+      setTimeout(function () { el.classList.add('out'); }, still ? 1100 : 2200),
+      setTimeout(function () { bootEnd(false); }, still ? 1400 : 2500)
+    ];
+  }
+
+  // cut: also hush a chime that has not finished (skipped, or the print failed and the error needs the screen).
+  function bootEnd(cut) {
+    bootTimers.forEach(clearTimeout); bootTimers = [];
+    $('boot').classList.add('hide');
+    if (cut && chimeOut) { try { chimeOut.disconnect(); } catch (e) {} }
+    chimeOut = null;
+  }
+  $('boot').addEventListener('click', function () { bootEnd(true); });
+
   // ---------- printing ----------
 
   // Poster strips are slices of one picture, so they stay out of the gallery.
@@ -1434,6 +1480,7 @@
     // The photo booth prints straight from the home screen, so the notes go wherever the guest is looking.
     var tell = editing ? sayEdit : say;
     tell('Sending…');
+    bootStart();   // once per tap, however many strips; the upload below does not wait for it
     var chain = submit(job[0], exposure, !many, function () { tell('Lots of people printing. Hang on…'); })
       .then(function (id) {
         // Confirmed: back to the home screen, where their photo shows up in the recents.
@@ -1460,6 +1507,7 @@
       var msg = e.message || 'Something went wrong.';
       if (accepted) say(msg, true);
       else {
+        bootEnd(true);   // refused before it got in line: clear the screen so the reason shows
         // Not sent. From the booth, land in the editor so the strip is not lost and PRINT can be tried again.
         if (!editing) { say(''); openEditor(); }
         sayEdit(msg, true);
@@ -1551,12 +1599,13 @@
     e.stopPropagation();
     if (!viewing) return;
     $('reprint').disabled = true; $('reprintNote').textContent = 'Sending...';
+    bootStart();
     fetch(api('/api/reprint/' + viewing), { method: 'POST' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j.error) throw new Error(j.error);
       $('viewer').classList.add('hide');
       say('Encore! Reprint is in line.');
       follow(j.id, 'Reprint: ').then(function () { say('Reprint done. Go grab it.'); }).catch(function (err) { say(err.message, true); });
-    }).catch(function (err) { $('reprintNote').textContent = err.message || 'Could not reprint.'; $('reprint').disabled = false; });
+    }).catch(function (err) { bootEnd(true); $('reprintNote').textContent = err.message || 'Could not reprint.'; $('reprint').disabled = false; });
   });
 
   $('remove').addEventListener('click', function (e) {
