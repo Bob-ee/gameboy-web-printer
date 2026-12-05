@@ -14,14 +14,19 @@ const int ROWS_PER_BAND = 16;    // one data packet = 160x16 px = 640 bytes
 const int BAND_BYTES = 640;
 const int BANDS_PER_PAGE = 9;    // printer buffer holds 160x144
 const uint8_t PALETTE = 0xE4;    // 0=white ... 3=black
+int g_half = HALF_CLOCK_US;   // changed only by the wiring diagnostic
 }  // namespace
 
 void GBPrinter::begin(int pinClock, int pinToPrinter, int pinFromPrinter) {
   _clk = pinClock;
   _out = pinToPrinter;
   _in = pinFromPrinter;
-  pinMode(_clk, OUTPUT);
-  pinMode(_out, OUTPUT);
+  // Open drain: we only ever pull these two lines low. The printer is a 5 V device with its own
+  // pull-ups on its inputs (measured 4.3 V on the open wires), and those make the highs. This is the
+  // configuration that printed. Whether plain 3.3 V push-pull would also be taken as a high was never
+  // isolated: the reply-line fault (see config.h) masked everything at the time.
+  pinMode(_clk, OUTPUT_OPEN_DRAIN);
+  pinMode(_out, OUTPUT_OPEN_DRAIN);
   pinMode(_in, INPUT);
   digitalWrite(_clk, HIGH);  // clock idles high
   digitalWrite(_out, LOW);
@@ -34,10 +39,10 @@ uint8_t GBPrinter::xfer(uint8_t out) {
   for (int bit = 7; bit >= 0; --bit) {
     digitalWrite(_out, (out >> bit) & 1);
     digitalWrite(_clk, LOW);
-    delayMicroseconds(HALF_CLOCK_US);
+    delayMicroseconds(g_half);
     in = (in << 1) | (digitalRead(_in) ? 1 : 0);
     digitalWrite(_clk, HIGH);
-    delayMicroseconds(HALF_CLOCK_US);
+    delayMicroseconds(g_half);
   }
   delayMicroseconds(BYTE_GAP_US);
   return in;
@@ -62,6 +67,17 @@ bool GBPrinter::packet(uint8_t cmd, const uint8_t* data, uint16_t len, uint8_t* 
   if (status) *status = st;
   delay(PACKET_GAP_MS);
   return alive == 0x81 || alive == 0x80;
+}
+
+// Wiring diagnostic: one status packet, every byte the printer sent back.
+// A working link ends in 0x81 then the status; all 0xFF or all 0x00 means the
+// reply line is stuck high or low.
+void GBPrinter::rawStatus(uint8_t* rx, int halfClockUs) {
+  static const uint8_t tx[10] = {0x88, 0x33, CMD_STATUS, 0x00, 0x00, 0x00, 0x0F, 0x00, 0x00, 0x00};
+  g_half = halfClockUs;
+  for (int i = 0; i < 10; ++i) rx[i] = xfer(tx[i]);
+  g_half = HALF_CLOCK_US;
+  delay(PACKET_GAP_MS);
 }
 
 bool GBPrinter::fail(const char* what, uint8_t status) {

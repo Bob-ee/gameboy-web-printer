@@ -5,6 +5,10 @@
 // Serial console (115200 baud) for bring-up:
 //   s = ask the printer for its status (wiring check, prints nothing)
 //   t = print a test pattern
+//   d = wiring diagnostic: the reply pin's idle level, then the raw reply to a
+//       status packet at half-clocks of 62, 250, 500, 1000 and 2000 us. A good
+//       link ends each line with 81 00; all 00 or all FF means the reply line
+//       is stuck (for all 00, check the 10k pull-up to 3V3, see config.h).
 
 #include <Arduino.h>
 #include <HTTPClient.h>
@@ -46,6 +50,19 @@ static void checkPrinter() {
     Serial.printf("Printer answered. Status 0x%02X%s\n", st, st == 0 ? " (ready)" : "");
   } else {
     Serial.println("No answer. Check: printer on, ground wire, then swap the two data wires.");
+  }
+}
+
+static void diagnose() {
+  Serial.printf("Reply pin idle level: %d\n", digitalRead(PIN_GB_FROM_PRINTER));
+  const int speeds[] = {62, 250, 500, 1000, 2000};
+  for (int h : speeds) {
+    uint8_t rx[10];
+    printer.rawStatus(rx, h);
+    Serial.printf("half clock %4d us:", h);
+    for (int i = 0; i < 10; ++i) Serial.printf(" %02X", rx[i]);
+    Serial.println();
+    delay(150);
   }
 }
 
@@ -212,6 +229,7 @@ void loop() {
     char c = Serial.read();
     if (c == 's') checkPrinter();
     if (c == 't') testPrint();
+    if (c == 'd') diagnose();
   }
   if (WiFi.status() != WL_CONNECTED) {
     connectWifi();

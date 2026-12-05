@@ -14,13 +14,16 @@ phone ──https──> relay on the Raspberry Pi <──http long-poll── E
 
 Buzz out the cut link cable with a multimeter first; wire colors are not standard.
 
-| Printer line | ESP32 | Notes |
-|---|---|---|
-| Ground | GND | connect first |
-| Clock | GPIO 18 | 1k series resistor |
-| Printer serial in | GPIO 23 | 1k series resistor |
-| Printer serial out | GPIO 19 | **5V!** 10k in series, then 20k from the GPIO to ground |
-| 5V, spare wire | nothing | tape off individually |
+| Printer line | Plug pin | ESP32 | Notes |
+|---|---|---|---|
+| Ground | 6 | GND | connect first |
+| Clock | 5 | GPIO 18 | series resistor, 1k to 10k (10k tested) |
+| Printer serial in | 3 | GPIO 23 | series resistor, 1k to 10k (10k tested) |
+| Printer serial out | 2 | GPIO 19 | 10k in series, plus a 10k pull-up from the cable side to 3V3. No resistor to ground: the printer only pulls this line low, and a pull-down hides every reply |
+| 5V (pin 1), pin 4, shield | | nothing | tape off individually |
+
+The firmware drives clock and data low only (open drain); the printer's own pull-ups make the highs.
+Diagram: `firmware/wiring-printer.png`. Serial keys: `s` status, `t` test print, `d` raw reply bytes.
 
 Never connect the ESP32's 5V/VIN pin to the cable. Pins are set in `firmware/src/config.h`.
 
