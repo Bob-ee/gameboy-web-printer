@@ -41,7 +41,7 @@ const PAGE = path.join(__dirname, 'public', 'index.html');
 // The party wall: a page the host leaves open on a big screen, showing recent prints and what the printer is doing.
 const WALL_PAGE = path.join(__dirname, 'public', 'wall.html');
 const TIDBITS_JS = path.join(__dirname, 'public', 'tidbits.js'); // facts and jokes, shared by both pages
-const WALL_PHOTOS = 24; // newest prints sent to the wall: about as many as fit on one screen
+const WALL_PHOTOS = 40; // newest prints sent to the wall: a few more than it shows at once on a big TV
 const TONIGHT_MS = 18 * 60 * 60 * 1000; // "tonight" on the wall: long enough for one party, short enough to leave out the last one
 // Demo printer: pretends to print whenever the real ESP32 is not connected.
 // DEMO_PRINTER=1 only sets how it starts; the host can switch it while the relay runs.
@@ -803,6 +803,9 @@ async function handle(req, res) {
         printing: [...jobs.values()].some((j) => j.state === 'printing'),
         queued: queue.length,
         tonight: gallery.filter((g) => now - g.t < TONIGHT_MS).length,
+        // Running totals since the relay started: the wall plays a sound when either goes up.
+        sent: counts.queued,
+        printed: counts.printed,
         // For the wall's scan-to-join QR code. Always the guest code, even when the host's code opened the wall;
         // anyone who got this far already holds one or the other.
         join: GUEST_KEY,

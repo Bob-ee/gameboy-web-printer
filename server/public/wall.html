@@ -11,7 +11,7 @@
 <title>Party wall</title>
 <style>
   /* The four print shades and nothing else. */
-  :root { --t0: #f4f1e6; --t1: #a8a898; --t2: #606258; --t3: #1f2a1a; }
+  :root { --t0: #f4f1e6; --t1: #a8a898; --t2: #606258; --t3: #1f2a1a; --red: #ee4b52; --green: #4fc470; --gold: #f3c33a; }
   * { box-sizing: border-box; }
   /* Every size is in rem, and 1rem is 1% of the screen's width or 1.44% of its height, whichever is smaller:
      an iPad, a 720p TV and a 1080p TV all get the same picture. Spelled with media queries, not min(), for old TV browsers. */
@@ -39,21 +39,61 @@
   /* ---- top line ---- */
   header { display: flex; align-items: center; min-width: 0; white-space: nowrap; }
   header > * + * { margin-left: 1.6rem; }
-  h1 { margin: 0; font-size: 3.4rem; font-weight: 900; line-height: 1; letter-spacing: .04em; text-shadow: .25rem .25rem 0 var(--t2); }
+  h1 { margin: 0; font-size: 3.4rem; font-weight: 900; line-height: 1; letter-spacing: .04em; white-space: nowrap; }
+  /* The guest page's hopping red, green and gold title, in brighter shades that read on the dark wall. */
+  h1 span { display: inline-block; color: var(--c); text-shadow: .22rem .22rem 0 #0b100a; animation: hop 1.8s ease-in-out infinite; animation-delay: calc(var(--i) * 90ms); }
+  h1 .gap { width: .45em; }
+  @keyframes hop {
+    0%, 55%, 100% { transform: translateY(0) rotate(0); }
+    25% { transform: translateY(-.8rem) rotate(-7deg); }
+    40% { transform: translateY(.15rem) rotate(3deg); }
+  }
+  @media (prefers-reduced-motion: reduce) { h1 span { animation: none; } }
+  /* The status line while the printer itself is off screen. It takes whatever the top line has left over. */
+  #hstat { flex: 1 1 0; min-width: 0; display: flex; align-items: center; overflow: hidden; margin-left: 2.2rem; padding-left: 2rem; border-left: .3rem solid var(--red); }
+  body.printer #hstat { visibility: hidden; }
+  #hled { flex: none; width: 1.3rem; height: 1.3rem; margin-right: 1rem; background: var(--t0); }
+  #hled.busy { animation: blink .7s steps(1) infinite; }
+  /* Christmas colors for everything that is not a photo: green ready, gold busy, red trouble. */
+  body.go #hbig, body.go #big { color: var(--green); }
+  body.go #hled, body.go #led { background: var(--green); }
+  body.busy #hbig, body.busy #big { color: var(--gold); }
+  body.busy #hled, body.busy #led { background: var(--gold); }
+  body.stop #hbig, body.stop #big { color: var(--red); }
+  body.stop #hled.off, body.stop #led.off { box-shadow: inset 0 0 0 .3rem var(--red); }
+  #fact b { color: var(--gold); font-weight: inherit; }
+  #yours span:nth-child(1) { color: var(--red); }
+  #yours span:nth-child(2) { color: var(--green); }
+  #yours span:nth-child(3) { color: var(--gold); }
+  #snow i:nth-child(5n+1) { background: var(--red); opacity: .55; }
+  #snow i:nth-child(5n+3) { background: var(--green); opacity: .55; }
+  #snow i:nth-child(7n+2) { background: var(--gold); opacity: .55; }
+  #hled.off { background: none; box-shadow: inset 0 0 0 .25rem var(--t1); }
+  #hbig { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 2rem; font-weight: 900; letter-spacing: .04em; }
+  #hsub { flex: 0 1 auto; min-width: 0; overflow: hidden; margin-left: 1.4rem; font-size: 1.5rem; color: var(--t1); }
+  body.stale #hstat, body.stale #big, body.stale #sub { opacity: .6; }
   #lost { color: var(--t1); font-size: 1.4rem; letter-spacing: .1em; animation: blink 1.2s steps(1) infinite; }
-  #lost { margin-left: auto; }
   #count { color: var(--t1); font-size: 1.7rem; letter-spacing: .08em; }
-  #count b { color: var(--t0); font-size: 2.6rem; font-weight: 900; margin-right: .2em; }
+  #count b { color: var(--gold); font-size: 2.6rem; font-weight: 900; margin-right: .2em; }
   #sound {
     font: inherit; font-size: 1.2rem; letter-spacing: .08em; color: var(--t1); background: none; border: .15rem solid var(--t2);
     border-radius: .3rem; padding: .5rem .8rem; cursor: pointer;
   }
-  #sound.on { color: var(--t3); background: var(--t1); border-color: var(--t1); }
+  #sound.on { color: var(--t3); background: var(--green); border-color: var(--green); }
+  #sound.armed { color: var(--gold); border-color: var(--gold); animation: blink 1.2s steps(1) infinite; }
   @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
 
-  /* ---- middle: the printer and its newest print on one side, older prints on the other ---- */
-  main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-gap: 2rem; gap: 2rem; min-height: 0; }
-  #stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  /* ---- middle. At rest it is all prints. While something is printing (body.printer) the printer and its
+     newest print take the left side and the older prints keep the right. ---- */
+  main { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-gap: 2rem; gap: 2rem; min-height: 0; }
+  #stage { display: none; flex-direction: column; min-width: 0; min-height: 0; }
+  body.printer #stage, body.leaving #stage { display: flex; }
+  #stage.in { animation: stagein .6s .25s cubic-bezier(.2, .8, .2, 1) both; }
+  /* On its way out the printer is lifted out of the layout, so the prints can spread underneath it at the same time. */
+  body.leaving #stage { position: absolute; left: 0; top: 0; z-index: 3; animation: stageout .6s cubic-bezier(.5, 0, .9, .5) both; }
+  body.leaving .paper { visibility: hidden; }   /* its print is already on its way to the first tile */
+  @keyframes stagein { 0% { transform: translateX(-115%); } 100% { transform: translateX(0); } }
+  @keyframes stageout { 0% { transform: translateX(0); } 100% { transform: translateX(-115%); } }
   #printer {
     position: relative; z-index: 2; flex: none; background: var(--t2); border-radius: 1rem 1rem .4rem .4rem;
     padding: 1.1rem 1.6rem .45rem; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 1.2rem; align-items: center;
@@ -63,8 +103,7 @@
   #led.off { background: none; box-shadow: inset 0 0 0 .3rem var(--t1); }
   #big { font-size: 2.7rem; font-weight: 900; line-height: 1.1; letter-spacing: .04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #sub { font-size: 1.6rem; color: var(--t0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #printer.stale #big, #printer.stale #sub { opacity: .6; }
-  .slot { grid-column: 1 / -1; height: .9rem; margin-top: .9rem; background: var(--t3); border-radius: .45rem; }
+    .slot { grid-column: 1 / -1; height: .9rem; margin-top: .9rem; background: var(--t3); border-radius: .45rem; }
   /* The paper comes out from behind the printer's bottom lip. */
   #chute { position: relative; flex: 1 1 0; min-height: 0; margin-top: -.5rem; overflow: hidden; display: flex; justify-content: center; align-items: flex-start; }
   .paper { position: relative; flex: none; background: var(--t0); color: var(--t3); margin-bottom: 1rem; }
@@ -81,7 +120,7 @@
   canvas { display: block; flex: none; image-rendering: pixelated; image-rendering: crisp-edges; image-rendering: pixelated; }
   /* A strip too long to show whole is rolled slowly past its window, there and back. */
   .win.tall { align-items: flex-start; }
-  .win.tall canvas { animation: pan var(--dur) linear infinite alternate; }
+  .win.tall canvas { animation: pan var(--dur) linear var(--at, 0s) infinite alternate; }
   @keyframes pan { 0%, 6% { transform: translateY(0); } 94%, 100% { transform: translateY(calc(var(--pan) * -1)); } }
   .cap { display: flex; justify-content: space-between; align-items: center; height: 2.6rem; font-size: 1.4rem; letter-spacing: .08em; color: var(--t2); }
   .cap .stamp { color: var(--t0); background: var(--t3); padding: 0 .6rem; }
@@ -102,19 +141,22 @@
   .tile.new { animation: pop .7s ease-out; }
   @keyframes pop { 0% { transform: scale(.3); opacity: 0; } 70% { transform: scale(1.06); } 100% { transform: scale(1); opacity: 1; } }
   .ghost { border: .2rem dashed var(--t2); border-radius: .3rem; opacity: .7; }
+  /* With no prints and no printer on screen, the first place says so. */
+  .note { background: var(--t0); color: var(--t3); display: flex; align-items: center; justify-content: center; text-align: center; transform: rotate(-1deg); }
+  .note b { display: block; font-size: 1.6rem; font-weight: 900; line-height: 1.15; }
+  .note span { display: block; margin-top: .5rem; font-size: 1.2rem; color: var(--t2); }
 
   /* ---- bottom line ---- */
   footer { display: flex; align-items: stretch; min-height: 0; }
   #factbox { flex: 1 1 0; min-width: 0; display: flex; align-items: center; overflow: hidden; }
   #fact { margin: 0; font-size: 3rem; line-height: 1.25; color: var(--t0); transition: opacity .5s linear; }
   #fact.out { opacity: 0; }
-  #yours { flex: none; margin-left: 2rem; display: none; flex-direction: column; justify-content: center; padding-left: 2rem; border-left: .3rem solid var(--t2); white-space: nowrap; font-size: 2.2rem; font-weight: 900; line-height: 1.2; letter-spacing: .04em; }
+  #yours { flex: none; margin-left: 2rem; display: none; flex-direction: column; justify-content: center; padding-left: 2rem; border-left: .3rem solid var(--green); white-space: nowrap; font-size: 2.2rem; font-weight: 900; line-height: 1.2; letter-spacing: .04em; }
   body.qr #yours { display: flex; }
   /* The guest link as a QR code, on its own light card. It is taller than the bottom line, so it stands up into the
-     corner under the older prints, which move up to clear it. */
+     corner of the prints, which keep clear of it (see fit() in the script). */
   #qr { flex: none; align-self: flex-end; width: 14.5rem; height: 14.5rem; margin-left: 1.6rem; background: var(--t0); border-radius: .3rem; display: none; align-items: center; justify-content: center; }
   body.qr #qr { display: flex; }
-  body.qr #tiles { margin-bottom: 5.1rem; }
 
   /* ---- code prompt ---- */
   #gate { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 5; background: var(--t3); display: flex; align-items: center; justify-content: center; padding: 20px; }
@@ -134,11 +176,11 @@
   @keyframes snow { to { transform: translate(var(--w), 110vh); } }
 
   @media (orientation: portrait) {
-    main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr); }
+    body.printer main { grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr); }
   }
   @media (prefers-reduced-motion: reduce) {
     #snow { display: none; }
-    .paper.feed, .tile.new, .win.tall canvas { animation: none; }
+    .paper.feed, .tile.new, .win.tall canvas, #stage.in, body.leaving #stage { animation: none; }
   }
 </style>
 </head>
@@ -147,15 +189,16 @@
 
 <div id="wall">
   <header>
-    <h1>CHRISTMAS 2026</h1>
-    <span id="lost" role="status"></span>
+    <h1 aria-label="Christmas 2026"><span style="--i:0;--c:#ee4b52">C</span><span style="--i:1;--c:#4fc470">H</span><span style="--i:2;--c:#f3c33a">R</span><span style="--i:3;--c:#ee4b52">I</span><span style="--i:4;--c:#4fc470">S</span><span style="--i:5;--c:#f3c33a">T</span><span style="--i:6;--c:#ee4b52">M</span><span style="--i:7;--c:#4fc470">A</span><span style="--i:8;--c:#f3c33a">S</span><span class="gap"></span><span style="--i:9;--c:#ee4b52">2</span><span style="--i:10;--c:#4fc470">0</span><span style="--i:11;--c:#f3c33a">2</span><span style="--i:12;--c:#ee4b52">6</span></h1>
+    <div id="hstat" role="status" aria-live="polite"><span id="hled" class="off"></span><span id="hbig">CONNECTING…</span><span id="hsub"></span></div>
+    <span id="lost"></span>
     <span id="count" class="hide"><b id="n">0</b><span id="nlabel">PHOTOS TONIGHT</span></span>
     <button id="sound" type="button" aria-pressed="false">SOUND OFF</button>
   </header>
 
   <main>
     <section id="stage">
-      <div id="printer" role="status" aria-live="polite">
+      <div id="printer">
         <span id="led" class="off"></span>
         <div id="big">CONNECTING…</div>
         <div id="sub">Asking the relay.</div>
@@ -163,12 +206,12 @@
       </div>
       <div id="chute"></div>
     </section>
-    <section id="tiles" aria-label="Earlier prints"></section>
+    <section id="tiles" aria-label="Recent prints"></section>
   </main>
 
   <footer>
     <div id="factbox"><p id="fact"></p></div>
-    <div id="yours">SCAN TO<br>PRINT<br>YOURS</div>
+    <div id="yours"><span>SCAN TO</span><span>PRINT</span><span>YOURS</span></div>
     <div id="qr"><canvas aria-label="QR code: scan to print your own photo"></canvas></div>
   </footer>
 </div>
@@ -190,7 +233,13 @@
   var W = 160, FRAME = 144, ROW_BYTES = 40;
   var STORE = 'gbprint-code';   // the same slot the guest page uses, so a screen that already has the code needs nothing
   var POLL_MS = 2500, POLL_MAX_MS = 20000, FACT_MS = 15000;
-  var MAX_TILES = 23;           // older prints on screen at once; the relay sends no more than this plus the newest
+  var MAX_TILES = 36;           // prints in the grid at once; the relay sends a few more than this
+  var LINGER_MS = 60000;        // how long the printer stays on screen after the last new photo or finished print
+  var SLIDE_MS = 650;           // the printer sliding away, a touch longer than its CSS animation
+  var FEED_WAIT_MS = 900;       // on the way in: room is made, the printer arrives, and only then does the paper feed
+  // For trying the wall out: /wall?linger=5 makes the printer leave after 5 seconds instead.
+  var lingerTest = Number(new URLSearchParams(location.search).get('linger'));
+  if (lingerTest > 0) LINGER_MS = lingerTest * 1000;
   var PAN_ROWS_PER_S = 24;      // how fast a long strip rolls past its window
   var TONES = [[0xf4,0xf1,0xe6],[0xa8,0xa8,0x98],[0x60,0x62,0x58],[0x1f,0x2a,0x1a]];
 
@@ -281,7 +330,11 @@
     win.style.width = W * s + 'px'; win.style.height = Math.min(h, maxH) + 'px';
     if (pan > 0) {
       win.style.setProperty('--pan', pan + 'px');
-      win.style.setProperty('--dur', Math.max(8, pan / s / PAN_ROWS_PER_S).toFixed(1) + 's');
+      // Each strip keeps its own pace and starting point, or a screen of them rolls in step like a slot machine.
+      if (!win.panMix) win.panMix = { pace: 0.7 + Math.random() * 0.7, at: Math.random() };
+      var dur = Math.max(8, pan / s / PAN_ROWS_PER_S) * win.panMix.pace;
+      win.style.setProperty('--dur', dur.toFixed(1) + 's');
+      win.style.setProperty('--at', (-2 * dur * win.panMix.at).toFixed(1) + 's');   // there and back is two durations
     }
     win.classList.toggle('tall', pan > 0);
   }
@@ -293,6 +346,11 @@
   var feat = null;      // { id, paper, win, when, stamp } or the empty-state paper { id: '' }
   var cells = {};       // id -> tile element
   var drawn = '';       // what the tiles were last built from, to skip polls where nothing moved
+  var mainEl = $('wall').querySelector('main'), stageEl = $('stage');
+  var printerRem = 8.4; // height of the printer block, measured whenever it is on screen
+  // Sliding is skipped where the viewer asked for less motion; the wall still switches views.
+  var calm = false;
+  try { calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
 
   function unit() { return parseFloat(getComputedStyle(document.documentElement).fontSize) || 10; }
   function dpr() { return Math.max(1, Math.min(3, Math.round(window.devicePixelRatio || 1))); }
@@ -303,21 +361,30 @@
     return r;
   }
 
-  // Sizes the newest print first, then gives the printer's side just the width that needs (at most 46%),
-  // so the older prints get the rest. On a 1024-wide screen that is the difference between two columns and three.
-  function featScale() {
-    var u = unit(), main = $('wall').querySelector('main'), wide = window.innerWidth > window.innerHeight;
-    var pad = Math.round(u * 0.9), row = main.clientWidth - Math.round(u * 2);
-    var availW = (wide ? Math.floor(row * 0.46) : main.clientWidth) - 2 * pad;
-    var availH = $('chute').clientHeight - pad - Math.round(u * 2.6) - Math.round(u * 1.2);
+  // The printer view's measurements, worked out from the middle area alone so they are the same whether or not the
+  // printer is on screen. The newest print is sized first and the printer's side gets just the width that needs
+  // (at most 46%); the older prints get the rest.
+  function metrics() {
+    var u = unit(), wide = window.innerWidth > window.innerHeight;
+    var mw = mainEl.clientWidth, mh = mainEl.clientHeight, gap = Math.round(u * 2), pad = Math.round(u * 0.9);
+    if (stageEl.offsetHeight) printerRem = $('printer').offsetHeight / u;
+    var stageH = wide ? mh : Math.floor((mh - gap) * 1.25 / 2.25);
+    var chuteH = stageH - (printerRem - 0.5) * u;   // the paper starts half a unit up, behind the printer's lip
+    var availW = (wide ? Math.floor((mw - gap) * 0.46) : mw) - 2 * pad;
+    var availH = chuteH - pad - Math.round(u * 2.6) - Math.round(u * 1.2);
     var base = snap(Math.min(availW / W, availH / FRAME));
-    main.style.gridTemplateColumns = wide ? (W * base + 2 * pad + Math.round(u * 2)) + 'px minmax(0, 1fr)' : '';
-    return { pad: pad, availW: availW, availH: availH, base: base };
+    var stageW = wide ? W * base + 2 * pad + Math.round(u * 2) : mw;
+    return { u: u, wide: wide, mw: mw, mh: mh, pad: pad, availW: availW, availH: availH, base: base, stageW: stageW,
+      sideW: wide ? mw - stageW - gap : mw, sideH: wide ? mh : mh - stageH - gap };
+  }
+  function applyColumns() {
+    var m = metrics();
+    mainEl.style.gridTemplateColumns = mode === 'printer' && m.wide ? m.stageW + 'px minmax(0, 1fr)' : '';
   }
 
   function sizeFeatured() {
     if (!feat) return;
-    var f = featScale(), rows = feat.id ? feat.win.photo.rows : FRAME;
+    var f = metrics(), rows = feat.id ? feat.win.photo.rows : FRAME;
     var s = snap(Math.min(f.availW / W, f.availH / rows));
     // Shown whole while that keeps it at least half the usual size; past that it is too thin to see, so it rolls instead.
     if (s < f.base * 0.5) s = snap(f.base * 0.7);
@@ -326,10 +393,11 @@
     else { feat.win.style.width = W * s + 'px'; feat.win.style.height = FRAME * s + 'px'; }
   }
 
-  function setFeatured(photo, animate) {
+  function setFeatured(photo, animate, wait) {
     var paper = el('div', 'paper' + (animate ? ' feed' : '')), cap = el('div', 'cap');
+    if (animate && wait) paper.style.animationDelay = wait + 'ms';   // it stays up inside the printer until then
     feat = { id: photo ? photo.id : '', paper: paper, when: el('span'), stamp: el('span', 'stamp') };
-    if (photo) feat.win = makeWin(photo);
+    if (photo) { feat.win = makeWin(photo); feat.win.panMix = { pace: 1, at: 0 }; }   // fresh off the printer: start at the top
     else {
       feat.win = el('div', 'win blank');
       feat.win.innerHTML = '<div><i></i><b>NO PRINTS YET</b><span>Be the first.</span></div>';
@@ -352,40 +420,82 @@
     load(feat.win);
   }
 
-  // The biggest tiles that still leave room for the prints there are (up to fifteen; past that the oldest drop off).
-  function gridFor(count) {
-    // Quarter-pixel steps: with whole steps, a TV browser whose toolbars eat some height fell back to two or three big tiles.
-    var box = $('tiles'), u = unit(), d = dpr() * 4;
-    var start = Math.max(1, Math.round(featScale().base * 0.7 * d));   // also settles the column widths, so measure after it
-    var bw = box.clientWidth - 4, bh = box.clientHeight - 4, gap = Math.round(u * 1.1);
-    var need = count ? Math.min(count, 15) : 8, g = null;
-    for (var k = start; k >= 1; k--) {
-      var s = k / d, pad = Math.max(3, Math.round(s * 3)), cw = W * s + 2 * pad, ch = FRAME * s + 2 * pad;
-      g = { s: s, pad: pad, gap: gap, cw: cw, ch: ch, cols: Math.max(1, Math.floor((bw + gap) / (cw + gap))), rows: Math.max(1, Math.floor((bh + gap) / (ch + gap))) };
-      // Never smaller than about a twelfth of the screen's width each, or they cannot be made out from across a room.
-      if (g.cols * g.rows >= need || W * (k - 1) / d < window.innerWidth * 0.08) break;
-    }
-    g.slots = Math.min(g.cols * g.rows, MAX_TILES);
+  // One candidate grid: tiles at k/d screen pixels per printed pixel inside `box` (page coordinates).
+  // The QR card stands up into the bottom right corner. Either the whole grid stays above it, or the grid uses the
+  // full height and its last row stops short of the card, whichever shows more prints.
+  function fit(k, d, box, gap, qr) {
+    var s = k / d, pad = Math.max(3, Math.round(s * 3)), cw = W * s + 2 * pad, ch = FRAME * s + 2 * pad;
+    var cols = Math.max(1, Math.floor((box.w - 4 + gap) / (cw + gap))), rows = Math.max(1, Math.floor((box.h - 4 + gap) / (ch + gap)));
+    var g = { k: k, s: s, pad: pad, gap: gap, cw: cw, ch: ch, cols: cols, rows: rows, lift: 0, slots: cols * rows };
+    if (!qr || qr.top >= box.top + box.h) return g;
+    var above = Math.max(1, Math.floor((qr.top - box.top - 4 + gap) / (ch + gap)));
+    var gw = cols * cw + (cols - 1) * gap, gh = rows * ch + (rows - 1) * gap;
+    var left = box.left + (box.w - gw) / 2, bottom = box.top + (box.h + gh) / 2, blocked = 0;
+    if (bottom > qr.top) for (var c = 0; c < cols; c++) if (left + c * (cw + gap) + cw > qr.left) blocked++;
+    if (cols * rows - blocked > cols * above && bottom - ch - gap <= qr.top) g.slots = cols * rows - blocked;
+    else { g.rows = above; g.slots = cols * above; g.lift = Math.ceil(box.top + box.h - qr.top); }
     return g;
   }
 
-  function setTiles(older, quiet) {
-    var box = $('tiles'), g = gridFor(older.length), show = older.slice(0, g.slots);
-    var sig = show.map(function (p) { return p.id; }).join() + '|' + [g.s, g.cols, g.slots].join();
+  // The biggest tiles that still leave room for the prints there are (up to fifteen; past that the oldest drop off).
+  function pick(count, d, box, gap, qr, start) {
+    // Quarter-pixel steps: with whole steps, a TV browser whose toolbars eat some height fell back to two or three big tiles.
+    var need = count ? Math.min(count, 15) : 8, g = null;
+    for (var k = start; k >= 1; k--) {
+      g = fit(k, d, box, gap, qr);
+      // Never smaller than about a twelfth of the screen's width each, or they cannot be made out from across a room.
+      if (g.slots >= need || W * (k - 1) / d < window.innerWidth * 0.08) break;
+    }
+    return g;
+  }
+
+  // The grid for `count` prints in the given view.
+  function gridFor(view, count) {
+    var m = metrics(), d = dpr() * 4, gap = Math.round(m.u * 1.1), r = mainEl.getBoundingClientRect(), qr = null;
+    if (document.body.classList.contains('qr')) {
+      var q = $('qr').getBoundingClientRect();
+      if (q.width) qr = { top: q.top - m.u, left: q.left - m.u };
+    }
+    // What the printer view gives the older prints: the right-hand side, or the lower part on an upright screen.
+    var side = { left: r.right - m.sideW, top: r.bottom - m.sideH, w: m.sideW, h: m.sideH };
+    var older = view === 'printer' ? count : Math.max(0, count - 1);
+    var g = pick(older, d, side, gap, qr, Math.max(1, Math.round(m.base * 0.7 * d)));
+    if (view !== 'printer') {
+      // At rest the prints have the whole width. They keep the size the printer view gives them, or up to a quarter
+      // larger while everything still fits: more prints on show, not a few huge ones.
+      var whole = { left: r.left, top: r.top, w: r.width, h: r.height }, same = g.k, need = count ? Math.min(count, 18) : 12;
+      for (var k = Math.round(same * 1.25); k >= same; k--) {
+        g = fit(k, d, whole, gap, qr);
+        if (g.slots >= need) break;
+      }
+    }
+    g.slots = Math.min(g.slots, MAX_TILES);
+    return g;
+  }
+
+  // Where every tile is right now (mid-slide included), so a rebuild can start each one from where it was.
+  function snapshot() {
+    var at = {};
+    for (var id in cells) at[id] = cells[id].getBoundingClientRect();
+    return at;
+  }
+
+  // Rebuilds the grid from `list`. `before` (from snapshot) makes tiles travel from their old places; without it they just appear.
+  function setTiles(list, before) {
+    var box = $('tiles'), g = gridFor(mode, list.length), show = list.slice(0, g.slots);
+    var sig = mode + '|' + show.map(function (p) { return p.id; }).join() + '|' + [g.k, g.cols, g.slots, g.lift].join();
     if (sig === drawn) { for (var id0 in cells) load(cells[id0].win); return; }
     drawn = sig;
 
-    var before = {}, want = {}, id;
+    var want = {}, id;
     show.forEach(function (p) { want[p.id] = true; });
-    for (id in cells) {
-      if (want[id]) before[id] = cells[id].getBoundingClientRect();
-      else { box.removeChild(cells[id]); delete cells[id]; }
-    }
-    Array.prototype.slice.call(box.querySelectorAll('.ghost')).forEach(function (n) { box.removeChild(n); });
+    for (id in cells) if (!want[id]) { box.removeChild(cells[id]); delete cells[id]; }
+    Array.prototype.slice.call(box.querySelectorAll('.ghost, .note')).forEach(function (n) { box.removeChild(n); });
 
     box.style.gridTemplateColumns = 'repeat(' + g.cols + ', ' + g.cw + 'px)';
     box.style.gridAutoRows = g.ch + 'px';
     box.style.gridGap = g.gap + 'px';
+    box.style.paddingBottom = g.lift + 'px';
     show.forEach(function (p) {
       var cell = cells[p.id], fresh = !cell;
       if (fresh) {
@@ -395,38 +505,122 @@
         frame.appendChild(cell.win);
         cell.appendChild(frame);
       }
-      cell.classList.toggle('new', fresh && !quiet);
+      // A tile with somewhere to come from travels; one from nowhere pops.
+      cell.classList.toggle('new', fresh && !!before && !before[p.id]);
+      cell.style.transition = 'none'; cell.style.transform = ''; cell.style.zIndex = '';
       cell.firstChild.style.padding = g.pad + 'px';
       sizeWin(cell.win, g.s, FRAME * g.s);
       box.appendChild(cell);   // in order, newest first
     });
-    // Empty places are drawn as waiting frames, so a quiet wall still looks like a wall.
-    for (var n = show.length; n < g.slots; n++) box.appendChild(el('div', 'ghost'));
-
-    // Tiles that were already up slide to their new places rather than jump.
-    if (quiet) return;
-    var moved = [];
-    for (id in before) {
-      var now = cells[id].getBoundingClientRect(), dx = before[id].left - now.left, dy = before[id].top - now.top;
-      if (!dx && !dy) continue;
-      cells[id].style.transition = 'none';
-      cells[id].style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
-      moved.push(cells[id]);
+    var spare = show.length;
+    if (!show.length && mode !== 'printer') {
+      var note = el('div', 'note');
+      note.innerHTML = '<div><b>NO PRINTS YET</b><span>Be the first.</span></div>';
+      box.appendChild(note);
+      spare = 1;
     }
+    // Empty places are drawn as waiting frames, so a quiet wall still looks like a wall.
+    for (var n = spare; n < g.slots; n++) box.appendChild(el('div', 'ghost'));
+
+    if (!before) return;
+    var moved = [];
+    show.forEach(function (p) {
+      var was = before[p.id], cell = cells[p.id];
+      if (!was || !was.width) return;
+      var now = cell.getBoundingClientRect(), dx = was.left - now.left, dy = was.top - now.top, grow = was.width / now.width;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(grow - 1) < 0.01) return;
+      cell.style.transformOrigin = '0 0';
+      cell.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(' + grow + ')';
+      if (Math.abs(grow - 1) > 0.2) cell.style.zIndex = 2;   // the print leaving the printer flies over the rest
+      moved.push(cell);
+    });
     if (!moved.length) return;
     void box.offsetWidth;
     moved.forEach(function (c) { c.style.transition = 'transform .7s cubic-bezier(.2,.8,.2,1)'; c.style.transform = ''; });
   }
 
+  // ---------- the two views ----------
+  // 'gallery' is the wall at rest: every recent print, full width, the status in the top line.
+  // 'printer' is the wall at work: the printer and the newest print on the left, older prints on the right.
+  // One variable holds which; the slide out is the only step that takes time, and a timer finishes it.
+
+  var mode = 'gallery';
+  var leaveTimer = 0;     // set while the printer is sliding away
+  var busy = false;       // something is waiting or printing, as of the last answer
+  var lastActive = 0;     // when a photo last arrived or the line last had something in it
+
+  function endLeave() {
+    clearTimeout(leaveTimer);
+    leaveTimer = 0;
+    document.body.classList.remove('leaving');
+    stageEl.style.width = stageEl.style.height = '';
+    if (mode !== 'printer') { $('chute').textContent = ''; feat = null; }
+  }
+  function enterPrinter(slide) {
+    endLeave();   // a photo that arrives mid-exit simply turns the printer around
+    mode = 'printer';
+    document.body.classList.add('printer');
+    applyColumns();
+    stageEl.classList.remove('in');
+    if (slide) { void stageEl.offsetWidth; stageEl.classList.add('in'); }
+  }
+  function leavePrinter(slide) {
+    var box = stageEl.getBoundingClientRect();
+    mode = 'gallery';
+    stageEl.classList.remove('in');
+    if (slide && box.width) {
+      stageEl.style.width = box.width + 'px'; stageEl.style.height = box.height + 'px';
+      document.body.classList.add('leaving');
+      leaveTimer = setTimeout(endLeave, SLIDE_MS);
+    }
+    document.body.classList.remove('printer');
+    applyColumns();
+    if (!leaveTimer) endLeave();
+  }
+
+  // Puts the wall in the wanted view and brings both halves up to date with `photos`.
+  // `known` holds the ids that were already on the wall; `first` is the very first answer, drawn without motion.
+  function show(want, first, known) {
+    var top = photos[0], move = !first && !calm, before = move ? snapshot() : null, entering = false;
+    if (want !== mode) {
+      if (want === 'printer') { entering = true; enterPrinter(move); }
+      else {
+        // The newest print travels from the printer to the first place in the grid.
+        if (before && feat && feat.id) before[feat.id] = feat.win.getBoundingClientRect();
+        leavePrinter(move);
+      }
+    }
+    if (mode === 'printer') {
+      // The paper feeds out for a print the wall has not shown before, and whenever the printer has just arrived;
+      // not when the host removes one and an older print moves up.
+      if (!feat || feat.id !== (top ? top.id : '')) setFeatured(top, !calm && (first || entering || !top || !known[top.id]), entering && move ? FEED_WAIT_MS : 0);
+      if (top) stampFeatured(top);
+      setTiles(photos.slice(1), before);
+    } else {
+      setTiles(photos, before);
+    }
+  }
+
   function relayout() {
     if (!loaded) return;
     drawQr();
+    applyColumns();
     sizeFeatured();
-    setTiles(photos.slice(1), true);
+    drawn = '';
+    setTiles(mode === 'printer' ? photos.slice(1) : photos, null);
     fitFact();
+    fitStatus();
   }
   var resizeTimer = 0;
   window.addEventListener('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(relayout, 150); });
+
+  // The printer leaves on time even if the relay has gone quiet.
+  setInterval(function () {
+    if (!loaded || mode !== 'printer' || busy || Date.now() - lastActive < LINGER_MS) return;
+    var known = {};
+    photos.forEach(function (p) { known[p.id] = true; });
+    show('gallery', false, known);
+  }, 1000);
 
   // ---------- QR code for the guest link: byte mode, error correction M, versions 1 to 10 (213 bytes) ----------
 
@@ -579,6 +773,22 @@
 
   // ---------- what the relay said ----------
 
+  // The same words in two places: on the printer when it is on screen, in the top line when it is not.
+  function setStatus(big, sub, led) {
+    $('big').textContent = $('hbig').textContent = big;
+    $('sub').textContent = $('hsub').textContent = sub;
+    $('led').className = $('hled').className = led === 'on' ? '' : led;
+    var b = document.body.classList;
+    b.remove('go'); b.remove('busy'); b.remove('stop');
+    b.add(led === 'on' ? 'go' : led === 'busy' ? 'busy' : 'stop');
+    fitStatus();
+  }
+  // The second half is dropped rather than cut short when the top line has no room for all of it.
+  function fitStatus() {
+    var s = $('hsub');
+    s.style.display = '';
+    if (s.scrollWidth > s.clientWidth + 1) s.style.display = 'none';
+  }
   function showStatus(j) {
     var q = j.queued || 0, line = q ? q + ' WAITING IN LINE' : '', big, sub, led = 'on';
     if (!j.online) { big = 'PRINTER OFFLINE'; sub = q ? line.toLowerCase() + ', safe until it is back' : 'Photos you send will wait for it.'; led = 'off'; }
@@ -587,12 +797,11 @@
     else if (j.printing) { big = 'PRINTING NOW'; sub = q ? line.toLowerCase() : 'Hot off a 28-year-old press.'; led = 'busy'; }
     else if (q) { big = line; sub = 'The printer is getting to it.'; led = 'busy'; }
     else { big = 'READY'; sub = 'Send a photo from your phone.'; }
-    $('big').textContent = big; $('sub').textContent = sub;
-    $('led').className = led === 'on' ? '' : led;
+    setStatus(big, sub, led);
   }
 
   function apply(j) {
-    var list = (j.photos || []).slice(0, MAX_TILES + 1), first = !loaded, known = {}, arrived = false;
+    var list = (j.photos || []).slice(0, MAX_TILES + 1), first = !loaded, known = {}, arrived = false, now = Date.now();
     photos.forEach(function (p) { known[p.id] = true; });
     list.forEach(function (p) { if (!known[p.id]) arrived = true; });
     photos = list;
@@ -611,18 +820,25 @@
       fitFact();
     }
 
-    var top = list[0];
-    // The paper feeds out for a print the wall has not shown before, not when the host removes one and an older print moves up.
-    if (!feat || feat.id !== (top ? top.id : '')) setFeatured(top, first || !top || !known[top.id]);
-    if (top) stampFeatured(top);
-    setTiles(list.slice(1), first);
+    // The printer is on screen while anything waits or prints, and for a while after the last sign of life.
+    // A wall opened just after a photo was sent starts there too.
+    busy = !!(j.printing || j.queued);
+    if (first) lastActive = list[0] ? Math.min(now, list[0].t) : 0;
+    if (busy || (arrived && !first)) lastActive = now;
+    show(busy || now - lastActive < LINGER_MS ? 'printer' : 'gallery', first, known);
 
     showStatus(j);
     var n = j.tonight || 0;
     $('n').textContent = n;
     $('nlabel').textContent = n === 1 ? 'PHOTO TONIGHT' : 'PHOTOS TONIGHT';
     $('count').classList.toggle('hide', !n);
-    if (!first && arrived) blip();
+    // Sounds follow the relay's own totals, so a reprint or a print that never shows on the wall is heard too,
+    // and two jobs between polls are not mistaken for none. A new photo id counts as sent even without the totals.
+    var sentUp = arrived || (lastSent !== null && j.sent > lastSent), doneUp = lastPrinted !== null && j.printed > lastPrinted;
+    lastSent = typeof j.sent === 'number' ? j.sent : null;
+    lastPrinted = typeof j.printed === 'number' ? j.printed : null;
+    if (!first && sentUp) play(SUBMIT_NOTES);
+    if (!first && doneUp) play(DONE_NOTES, sentUp ? 0.7 : 0);
   }
 
   // ---------- polling, with a growing pause while the relay is away ----------
@@ -654,7 +870,7 @@
         $('gate').classList.add('hide');
       }
       $('lost').textContent = '';
-      $('printer').classList.remove('stale');
+      document.body.classList.remove('stale');
       apply(j);
       later(POLL_MS);
     }).catch(function (e) {
@@ -665,8 +881,8 @@
       fails += 1;
       if (fails >= 2) {
         $('lost').textContent = 'RECONNECTING…';
-        $('printer').classList.add('stale');
-        if (!loaded || fails >= 4) { $('big').textContent = 'RECONNECTING…'; $('sub').textContent = 'Lost touch with the relay.'; $('led').className = 'off'; }
+        document.body.classList.add('stale');
+        if (!loaded || fails >= 4) setStatus('RECONNECTING…', 'Lost touch with the relay.', 'off');
       }
       later(Math.min(POLL_MAX_MS, POLL_MS * Math.pow(2, Math.min(fails - 1, 4))));
     });
@@ -690,12 +906,20 @@
     p.classList.add('out');
     setTimeout(function () {
       factAt = (factAt + factStep) % facts.length;
-      p.textContent = facts[factAt];
+      putFact(p, facts[factAt]);
       fitFact();
       p.classList.remove('out');
     }, 550);
   }
-  if (facts.length) { $('fact').textContent = facts[factAt]; setInterval(nextFact, FACT_MS); }
+  // "Fun fact:" in gold; built from text nodes, never markup.
+  function putFact(p, text) {
+    var m = /^(Fun fact:)(.*)$/.exec(text);
+    p.textContent = m ? '' : text;
+    if (!m) return;
+    var b = document.createElement('b'); b.textContent = m[1];
+    p.appendChild(b); p.appendChild(document.createTextNode(m[2]));
+  }
+  if (facts.length) { putFact($('fact'), facts[factAt]); setInterval(nextFact, FACT_MS); }
 
   // ---------- keep the screen on ----------
 
@@ -712,40 +936,91 @@
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;
     stayAwake();   // the lock is dropped whenever the page is hidden
+    if (soundWanted && soundLive) awake().catch(function () {});   // so is the sound, on some devices
     poll();
   });
   document.addEventListener('pointerdown', stayAwake);   // some browsers only grant it after a touch
 
-  // ---------- optional blip when a print lands: off until the host turns it on ----------
+  // ---------- sounds: one figure when a photo joins the line, another when a print is finished ----------
+  // Off until the host turns them on. The choice is remembered, but a browser plays nothing until the page has
+  // been touched, so after a reload the button asks for one tap (or a press of OK on a TV remote).
 
-  var audio = null, soundOn = false;
-  function note(freq, at, len) {
-    var o = audio.createOscillator(), g = audio.createGain();
+  var SOUND_STORE = 'gbprint-wall-sound';
+  var VOLUME = 0.22;                                          // the TV's own volume does the rest
+  var SUBMIT_NOTES = [[659, 0.1], [880, 0.26]];               // E5 A5: a quick step up
+  var DONE_NOTES = [[1047, 0.11], [784, 0.11], [1047, 0.42]]; // C6 G5 C6: down and home again
+  var audio = null, master = null;
+  var soundWanted = false;   // the host's choice
+  var soundLive = false;     // this page has had the touch the browser asks for
+  var lastSent = null, lastPrinted = null;   // the relay's running totals, to hear them go up
+  try { soundWanted = localStorage.getItem(SOUND_STORE) === '1'; } catch (e) {}
+
+  function soundLabel() {
+    var b = $('sound');
+    b.textContent = !soundWanted ? 'SOUND OFF' : soundLive ? 'SOUND ON' : 'SOUND ON: TAP OR PRESS OK';
+    b.classList.toggle('on', soundWanted && soundLive);
+    b.classList.toggle('armed', soundWanted && !soundLive);
+    b.setAttribute('aria-pressed', soundWanted ? 'true' : 'false');
+  }
+
+  // A promise of a running audio context. Browsers put an idle one to sleep, and iOS "interrupts" it after a lock or
+  // a trip to the background, so it is woken before every sound and never assumed to still be running.
+  function awake() {
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return Promise.reject(new Error('no audio here'));
+    if (!audio || audio.state === 'closed') {
+      audio = new Ctx();
+      master = audio.createGain();
+      master.gain.value = VOLUME;
+      master.connect(audio.destination);
+    }
+    var ctx = audio, woke;
+    if (ctx.state === 'running') return Promise.resolve(ctx);
+    try { woke = ctx.resume(); } catch (e) { return Promise.reject(e); }
+    return Promise.resolve(woke).then(function () {
+      if (ctx.state !== 'running') throw new Error('audio is ' + ctx.state);
+      return ctx;
+    });
+  }
+  function tone(ctx, freq, at, len) {
+    var o = ctx.createOscillator(), g = ctx.createGain();
     o.type = 'square'; o.frequency.value = freq;
     g.gain.setValueAtTime(0.0001, at);
-    g.gain.linearRampToValueAtTime(0.05, at + 0.01);
+    g.gain.linearRampToValueAtTime(1, at + 0.012);
+    g.gain.setValueAtTime(1, at + len * 0.6);
     g.gain.exponentialRampToValueAtTime(0.0001, at + len);
-    o.connect(g); g.connect(audio.destination);
-    o.start(at); o.stop(at + len + 0.02);
+    o.connect(g); g.connect(master);
+    o.start(at); o.stop(at + len + 0.03);
   }
-  function blip() {
-    if (!soundOn || !audio) return;
-    try {
-      if (audio.state === 'suspended') audio.resume();
-      var at = audio.currentTime + 0.03;
-      note(784, at, 0.1); note(1175, at + 0.11, 0.22);
-    } catch (e) {}
+  // Notes are only scheduled once the context is really running, on its clock as it is then.
+  function play(notes, after) {
+    if (!soundWanted || !soundLive) return;
+    var asked = Date.now();
+    // A wake-up that never comes means the browser wants another touch: say so on the button.
+    var stuck = setTimeout(function () { soundLive = false; soundLabel(); }, 2500);
+    awake().then(function (ctx) {
+      clearTimeout(stuck);
+      if (Date.now() - asked > 2500) return;   // too late to mean anything
+      var at = ctx.currentTime + 0.05 + (after || 0);
+      notes.forEach(function (n) { tone(ctx, n[0], at, n[1]); at += n[1] + 0.02; });
+    }).catch(function () { clearTimeout(stuck); soundLive = false; soundLabel(); });
   }
+  // Any touch, click or key anywhere counts as the touch the browser wants.
+  function unlock() {
+    if (!soundWanted || soundLive) return;
+    awake().then(function () { soundLive = true; soundLabel(); }, function () {});
+  }
+  ['pointerdown', 'touchend', 'click', 'keydown'].forEach(function (name) { document.addEventListener(name, unlock, true); });
+
   $('sound').addEventListener('click', function () {
-    soundOn = !soundOn;
-    if (soundOn) {
-      try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) { soundOn = false; }
-    }
-    this.textContent = soundOn ? 'SOUND ON' : 'SOUND OFF';
-    this.classList.toggle('on', soundOn);
-    this.setAttribute('aria-pressed', soundOn ? 'true' : 'false');
-    blip();
+    var waiting = soundWanted && !soundLive;   // "tap to enable": this tap enables, it does not switch off
+    if (!waiting) soundWanted = !soundWanted;
+    try { localStorage.setItem(SOUND_STORE, soundWanted ? '1' : '0'); } catch (e) {}
+    soundLabel();
+    if (!soundWanted) return;
+    awake().then(function () { soundLive = true; soundLabel(); play(SUBMIT_NOTES); }, function () { soundLive = false; soundLabel(); });
   });
+  soundLabel();
 
   // ---------- snow ----------
 
