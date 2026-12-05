@@ -38,6 +38,11 @@ const LONG_POLL_MS = 25000;
 const PRINT_TIMEOUT_MS = 5 * 60 * 1000;
 const KEEP_FINISHED_MS = 10 * 60 * 1000;
 const PAGE = path.join(__dirname, 'public', 'index.html');
+// The party wall: a page the host leaves open on a big screen, showing recent prints and what the printer is doing.
+const WALL_PAGE = path.join(__dirname, 'public', 'wall.html');
+const TIDBITS_JS = path.join(__dirname, 'public', 'tidbits.js'); // facts and jokes, shared by both pages
+const WALL_PHOTOS = 24; // newest prints sent to the wall: about as many as fit on one screen
+const TONIGHT_MS = 18 * 60 * 60 * 1000; // "tonight" on the wall: long enough for one party, short enough to leave out the last one
 // Demo printer: pretends to print whenever the real ESP32 is not connected.
 // DEMO_PRINTER=1 only sets how it starts; the host can switch it while the relay runs.
 let demo = process.env.DEMO_PRINTER === '1';
@@ -562,6 +567,13 @@ async function handle(req, res) {
   if (req.method === 'GET' && (p === '/' || p === '/index.html')) {
     return send(res, 200, fs.readFileSync(PAGE, 'utf8'), { 'Content-Type': 'text/html; charset=utf-8' });
   }
+  // The wall page itself is open to anyone, like the guest page: it shows nothing until it has the code.
+  if (req.method === 'GET' && (p === '/wall' || p === '/wall/' || p === '/wall.html')) {
+    return send(res, 200, fs.readFileSync(WALL_PAGE, 'utf8'), { 'Content-Type': 'text/html; charset=utf-8' });
+  }
+  if (req.method === 'GET' && p === '/tidbits.js') {
+    return send(res, 200, fs.readFileSync(TIDBITS_JS, 'utf8'), { 'Content-Type': 'text/javascript; charset=utf-8' });
+  }
 
   // Device endpoints: LAN only. Anything arriving through the Cloudflare tunnel is refused.
   if (p.startsWith('/device/')) {
@@ -779,6 +791,26 @@ async function handle(req, res) {
 
     if (req.method === 'GET' && p === '/api/gallery') {
       return send(res, 200, { photos: gallery.slice().reverse().map((g) => ({ id: g.id, rows: g.rows, t: g.t })) });
+    }
+
+    // Everything the party wall shows, in one call it can repeat every few seconds. Read-only.
+    // A photo's state is only sent while it is still waiting or printing, so the wall can say so.
+    if (req.method === 'GET' && p === '/api/wall') {
+      return send(res, 200, {
+        online: printerOnline(),
+        trouble: deviceOnline() ? trouble : '',
+        paused,
+        printing: [...jobs.values()].some((j) => j.state === 'printing'),
+        queued: queue.length,
+        tonight: gallery.filter((g) => now - g.t < TONIGHT_MS).length,
+        // For the wall's scan-to-join QR code. Always the guest code, even when the host's code opened the wall;
+        // anyone who got this far already holds one or the other.
+        join: GUEST_KEY,
+        photos: gallery.slice(-WALL_PHOTOS).reverse().map((g) => {
+          const j = jobs.get(g.id);
+          return { id: g.id, rows: g.rows, t: g.t, state: j && (j.state === 'queued' || j.state === 'printing') ? j.state : undefined };
+        }),
+      });
     }
 
     const gm = p.match(/^\/api\/gallery\/([0-9a-f]+)$/);
