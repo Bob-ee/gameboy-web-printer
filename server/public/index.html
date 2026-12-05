@@ -410,7 +410,8 @@
   var maxRows = 1152;
   var strips = [];        // one Uint8Array of shades (0..3) per strip
   var stripRows = 0;
-  var busy = false;
+  var sending = false;    // a photo is on its way up; once the relay has it, the guest is free to send another
+  var printGen = 0;       // which print the status line follows: the newest one this phone sent
   var demo = false;
   var isHost = false;     // came in with the host's code
 
@@ -475,6 +476,7 @@
     el.classList.toggle('hide', !text);
   }
   function say(text, isError) { note($('status'), text, isError); }
+  var sayHome = say;      // for code that keeps its own narrower say()
   function sayEdit(text, isError) { note($('editstatus'), text, isError); }
 
   // ---------- screens ----------
@@ -1444,7 +1446,7 @@
     return attempt(8);
   }
 
-  function follow(id, label) {
+  function follow(id, label, say) {
     var printingLine = pick(PRINTING);
     var tidbit = nextTidbit(), polls = 0;
     function extra() { if (++polls % 6 === 0) tidbit = nextTidbit(); return '\n\n' + tidbit; }   // a new one about every 9 seconds
@@ -1467,8 +1469,12 @@
   }
 
   function printAll() {
-    if (busy || !strips.length) return;
-    busy = true; $('print').disabled = true;
+    if (sending || !strips.length) return;
+    sending = true; $('print').disabled = true;
+    // Several prints from one phone can be in line at once. The status line follows the newest;
+    // it is behind the others, so its "ahead of you" count covers them. Errors always show.
+    var gen = ++printGen;
+    var say = function (text, isError) { if (isError || gen === printGen) sayHome(text, isError); };
     // Snapshot the job so it survives the editor being reused.
     if (sel >= 0) { sel = -1; showItemBar(); render(); }
     var job = strips.map(function (s) { return toTiles(s, stripRows); });
@@ -1485,18 +1491,19 @@
       .then(function (id) {
         // Confirmed: back to the home screen, where their photo shows up in the recents.
         accepted = true;
+        sending = false; $('print').disabled = false;
         sayEdit('');
         say(label(0) + 'Sent!');
         goHome();
         setTimeout(galleryTick, 400);
-        return follow(id, label(0));
+        return follow(id, label(0), say);
       });
     job.slice(1).forEach(function (tiles, n) {
       var i = n + 1;
       chain = chain.then(function () {
         say(label(i) + 'Sending…');
         return submit(tiles, exposure, false, function () { say(label(i) + 'Waiting for a turn…'); });
-      }).then(function (id) { return follow(id, label(i)); });
+      }).then(function (id) { return follow(id, label(i), say); });
     });
 
     chain.then(function () {
@@ -1513,7 +1520,8 @@
         sayEdit(msg, true);
       }
     }).then(function () {
-      busy = false; $('print').disabled = false; refreshInfo();
+      if (!accepted) { sending = false; $('print').disabled = false; }
+      refreshInfo();
     });
   }
 
@@ -1604,7 +1612,8 @@
       if (j.error) throw new Error(j.error);
       $('viewer').classList.add('hide');
       say('Encore! Reprint is in line.');
-      follow(j.id, 'Reprint: ').then(function () { say('Reprint done. Go grab it.'); }).catch(function (err) { say(err.message, true); });
+      var gen = ++printGen, mine = function (text, isError) { if (isError || gen === printGen) say(text, isError); };
+      follow(j.id, 'Reprint: ', mine).then(function () { mine('Reprint done. Go grab it.'); }).catch(function (err) { say(err.message, true); });
     }).catch(function (err) { bootEnd(true); $('reprintNote').textContent = err.message || 'Could not reprint.'; $('reprint').disabled = false; });
   });
 
@@ -1967,7 +1976,7 @@
   $('bflip').addEventListener('click', function () { boothFacing = boothFacing === 'user' ? 'environment' : 'user'; startCamera(); });
   $('bdeco').addEventListener('click', function () { closeBooth(); openEditor(); });
   $('bprint').addEventListener('click', function () {
-    if (busy) { boothMsg('Your last print is still going. Give it a moment, then tap Print it again.'); return; }
+    if (sending) { boothMsg('Still sending your last one. Give it a second, then tap Print it again.'); return; }
     closeBooth();
     printAll();
   });
