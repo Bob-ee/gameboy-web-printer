@@ -16,8 +16,10 @@ const GUEST_KEY = process.env.GUEST_KEY || '';
 let HOST_KEY = (process.env.HOST_KEY || '').trim();
 const DEVICE_KEY = process.env.DEVICE_KEY || '';
 const MAX_ROWS = Number(process.env.MAX_ROWS) || 1152; // 8 Game Boy frames per job
-const MAX_QUEUE = Number(process.env.MAX_QUEUE) || 10;
-const RATE_MS = process.env.RATE_MS === undefined ? 10000 : Number(process.env.RATE_MS); // min gap between jobs per phone
+const MAX_QUEUE = Number(process.env.MAX_QUEUE) || 50; // photos waiting; guests are told how many are ahead of them
+// Minimum gap between jobs from one address. Off by default: at a party every phone on the house wifi
+// arrives from the same address, so a per-address pause turns away guests who did nothing wrong.
+const RATE_MS = Number(process.env.RATE_MS) || 0;
 
 if (!GUEST_KEY || !DEVICE_KEY) {
   console.error('Set GUEST_KEY and DEVICE_KEY (see .env.example).');
@@ -155,11 +157,11 @@ function exposureFrom(url) {
 
 // ---- image helpers (used by the share-sheet endpoint) ----
 
-// grey: Uint8 array of width*height, 255 = white. Returns Game Boy tile data.
-function greyToTiles(grey, height) {
+// gray: Uint8 array of width*height, 255 = white. Returns Game Boy tile data.
+function grayToTiles(gray, height) {
   const rows = Math.ceil(height / 16) * 16;
   const px = new Float32Array(WIDTH * rows).fill(255);
-  for (let i = 0; i < WIDTH * height; i++) px[i] = grey[i];
+  for (let i = 0; i < WIDTH * height; i++) px[i] = gray[i];
   const tiles = Buffer.alloc(rows * BYTES_PER_ROW);
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < WIDTH; x++) {
@@ -191,17 +193,17 @@ async function imageToTiles(buf) {
     throw Object.assign(new Error('photo sharing is not installed on the relay (npm install)'), { code: 501 });
   }
   const { data, info } = await sharp(buf)
-    .rotate() // honour the phone's orientation tag
+    .rotate() // honor the phone's orientation tag
     .resize({ width: WIDTH })
     .flatten({ background: '#ffffff' })
-    .greyscale()
-    .normalise()
+    .grayscale()
+    .normalize()
     .raw()
     .toBuffer({ resolveWithObject: true });
   const height = Math.min(info.height, MAX_ROWS);
-  const grey = new Uint8Array(WIDTH * height);
-  for (let i = 0; i < grey.length; i++) grey[i] = data[i * info.channels];
-  return greyToTiles(grey, height);
+  const gray = new Uint8Array(WIDTH * height);
+  for (let i = 0; i < gray.length; i++) gray[i] = data[i * info.channels];
+  return grayToTiles(gray, height);
 }
 
 // ---- gallery: recent prints, kept on disk as raw tile data ----
@@ -245,7 +247,7 @@ function crc32(buf) {
 const PNG_TONES = Buffer.from([0xf4, 0xf1, 0xe6, 0xa8, 0xa8, 0x98, 0x60, 0x62, 0x58, 0x1f, 0x2a, 0x1a]); // same four shades as the page
 const PNG_SCALE = 4;
 
-// Tile data -> a 4-colour PNG, enlarged 4x so it is not postage-stamp sized on a phone.
+// Tile data -> a 4-color PNG, enlarged 4x so it is not postage-stamp sized on a phone.
 function tilesToPng(tiles) {
   const rows = tiles.length / BYTES_PER_ROW;
   const line = WIDTH + 1; // filter byte + one byte per source pixel (four 2-bit copies of its shade)
@@ -373,7 +375,7 @@ async function readGuests() {
   });
 }
 
-// The host's test page: four grey bars, a checkerboard and a fine dither, one Game Boy screen tall.
+// The host's test page: four gray bars, a checkerboard and a fine dither, one Game Boy screen tall.
 function testPage() {
   const rows = 144;
   const tiles = Buffer.alloc(rows * BYTES_PER_ROW);
@@ -401,8 +403,8 @@ function enqueue(req, tiles, exposure, source, showInGallery = true) {
   const ip = clientIp(req);
   const now = Date.now();
   if (source !== 'gameboy' && source !== 'host') {
-    if (queue.length >= MAX_QUEUE) return { code: 429, error: 'The print queue is full. Try again in a minute.' };
-    if (now - (lastSubmit.get(ip) || 0) < RATE_MS) return { code: 429, error: 'Slow down a little, then try again.' };
+    if (queue.length >= MAX_QUEUE) return { code: 429, error: 'The line for the printer is full. Try again in a few minutes.' };
+    if (RATE_MS > 0 && now - (lastSubmit.get(ip) || 0) < RATE_MS) return { code: 429, error: 'Slow down a little, then try again.' };
     lastSubmit.set(ip, now);
   }
   const job = { id: crypto.randomBytes(6).toString('hex'), tiles, exposure, source, tries: 0, state: 'queued', msg: '', created: now, updated: now };
@@ -728,7 +730,7 @@ async function handle(req, res) {
         if (!job || !queue.includes(job.id)) return send(res, 404, { error: 'That print is not in line any more.' });
         cancelJob(job);
         saveQueue();
-        logEvent(`cancelled ${job.id.slice(0, 4)}`);
+        logEvent(`canceled ${job.id.slice(0, 4)}`);
         return send(res, 200, { ok: true });
       }
 
@@ -847,4 +849,4 @@ if (require.main === module) {
   server.listen(PORT, HOST, () => console.log(`Game Boy Printer relay listening on ${HOST}:${PORT}`));
 }
 
-module.exports = { server, greyToTiles };
+module.exports = { server, grayToTiles };
