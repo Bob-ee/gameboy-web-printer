@@ -1,0 +1,4 @@
+.pio/
+test_host/test_emu
+test_host/test_printer
+test_host/*.dSYM/

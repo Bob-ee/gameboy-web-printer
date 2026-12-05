@@ -16,6 +16,7 @@ reference/gbc-scan/
 reference/gbc-case-stls/
 .DS_Store
 firmware-gb/src/secrets.h
+firmware-combo/src/secrets.h
 
 __pycache__/
 enclosure/review/*.npy
