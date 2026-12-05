@@ -10,6 +10,7 @@
 #define LOW 0
 #define INPUT 0
 #define OUTPUT 1
+#define OUTPUT_OPEN_DRAIN 0x11  // the driver's clock and data-out pins; the test wiring ignores the mode
 
 void pinMode(int pin, int mode);
 void digitalWrite(int pin, int level);

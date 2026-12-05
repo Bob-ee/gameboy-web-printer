@@ -4,12 +4,28 @@
 // ---------------------------------------------------------------------------
 // Printer side: this board is the Game Boy (clock master), the cable goes to
 // the real Game Boy Printer. Same pins and resistors as firmware/, so
-// firmware/wiring-printer.png stays valid for this half. Right-hand header.
+// firmware/wiring-printer.png stays valid for this half. Right-hand header
+// (the 3V3 pin for the pull-up is wherever your board has it).
 //
-//   GPIO 18 ---[1k]---> printer clock
-//   GPIO 23 ---[1k]---> printer serial in
-//   GPIO 19 <--+--[10k]--- printer serial out      5 V line: NEEDS THE DIVIDER
-//              +--[20k]--- GND
+// Printer-side circuit, as proven on the bench (first real print). Pin numbers
+// are the link plug's; the colours are the one cable it was built with.
+//
+//   pin 6 ground             (red)   ------------------- GND
+//   pin 5 clock              (blue)  ---[10k]----------- GPIO 18   open drain
+//   pin 3 printer serial in  (green) ---[10k]----------- GPIO 23   open drain
+//   pin 2 printer serial out (brown) ---A---[10k]------- GPIO 19   input
+//                                       A---[10k]------- 3V3       pull-up
+//   pin 1 5 V (white), pin 4 (yellow), bare shield: not connected, tape off.
+//
+// - The printer's serial out does not drive a high into a load. It needs the
+//   10k pull-up from node A (the cable side of the series resistor) to 3V3.
+//   NO resistor to ground on that line: with the old 10k series + 20k to
+//   ground divider every reply byte read 0x00 and the printer looked dead.
+// - Clock and serial in are driven low only (OUTPUT_OPEN_DRAIN, see
+//   GBPrinter::begin). The printer's own pull-ups make the highs: the open
+//   wires sit at 4.3 V. Whether plain 3.3 V push-pull would also work was
+//   never isolated, because the reply-line fault masked everything.
+// - Series resistors: 1k to 10k, 10k tested.
 #define PIN_PRN_CLOCK 18
 #define PIN_PRN_DATA_OUT 23
 #define PIN_PRN_DATA_IN 19
@@ -18,6 +34,15 @@
 // Game Boy side: this board is the printer (clock slave), the cable goes to
 // the Game Boy. Three pins next to each other on the LEFT-hand header, so the
 // two cables cannot be mixed up.
+//
+// CAUTION: NOTHING ON THIS SIDE HAS BEEN ON HARDWARE. The circuit below rests
+// on the same kind of assumptions that turned out wrong on the printer side:
+// that the Game Boy's clock and serial out are push-pull 5 V outputs able to
+// drive a 10k/20k divider, and that the Game Boy accepts our 3.3 V answer
+// through 1k into its serial in. None of that has been measured. First bench
+// step: Game Boy on, lead plugged in and NOT connected to the ESP32, measure
+// each open wire against ground. The circuit and the reasoning below may
+// have to change the way the printer side did.
 //
 //   Game Boy clock      --[10k]--+--> GPIO 34      5 V line: NEEDS THE DIVIDER
 //                                +--[20k]--> GND

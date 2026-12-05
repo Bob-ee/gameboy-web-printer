@@ -18,8 +18,12 @@ void GBPrinter::begin(int pinClock, int pinToPrinter, int pinFromPrinter) {
   _clk = pinClock;
   _out = pinToPrinter;
   _in = pinFromPrinter;
-  pinMode(_clk, OUTPUT);
-  pinMode(_out, OUTPUT);
+  // Open drain: we only ever pull these two lines low. The printer is a 5 V device with its own
+  // pull-ups on its inputs (measured 4.3 V on the open wires), and those make the highs. This is the
+  // configuration that printed. Whether plain 3.3 V push-pull would also be taken as a high was never
+  // isolated: the reply-line fault (see config.h) masked everything at the time.
+  pinMode(_clk, OUTPUT_OPEN_DRAIN);
+  pinMode(_out, OUTPUT_OPEN_DRAIN);
   pinMode(_in, INPUT);
   digitalWrite(_clk, HIGH);  // clock idles high
   digitalWrite(_out, LOW);

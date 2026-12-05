@@ -32,6 +32,8 @@ class GBPrinter {
 
   const char* lastError() const { return _error; }
 
+ void rawStatus(uint8_t* rx, int halfClockUs);  // wiring diagnostic
+
  private:
   uint8_t xfer(uint8_t out);
   // Sends one packet. Returns false if no printer answered.

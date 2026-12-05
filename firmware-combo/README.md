@@ -17,8 +17,11 @@ A Game Boy picture is not printed directly. It goes board, relay, board, paper, 
 turn in the same queue as the phones' photos and shows up in the gallery with reprint. The relay
 is used exactly as it is; `server/` needs no changes.
 
-**Nothing here has run on real hardware yet.** It compiles, and the logic is covered by host
-tests. The bench plan below is how to find out the rest.
+**This firmware has not run on real hardware yet.** It compiles, and the logic is covered by host
+tests. What has been on hardware is the printer-side circuit and the printer driver's pin setup:
+they were proven with `firmware/` (first real print) and are copied here. The Game Boy side has
+never been near hardware; read the caution under Wiring before building it. The bench plan below
+is how to find out the rest.
 
 ## Build and flash
 
@@ -36,20 +39,63 @@ firmware-combo/test_host/run.sh                                                 
 
 | Line | ESP32 | Resistors |
 |---|---|---|
-| **Printer lead** (right-hand header, same as `firmware/`) | | |
-| printer clock | GPIO 18 | 1k in series |
-| printer serial in | GPIO 23 | 1k in series |
-| printer serial out (5 V) | GPIO 19 | 10k in series, 20k from the GPIO to ground |
-| **Game Boy lead** (left-hand header) | | |
-| Game Boy clock (5 V) | GPIO 34 | 10k in series, 20k from the GPIO to ground |
-| Game Boy serial out (5 V) | GPIO 35 | 10k in series, 20k from the GPIO to ground |
+| **Printer lead** (same as `firmware/`, proven on the bench) | | |
+| plug pin 5, printer clock | GPIO 18 | 10k in series (1k to 10k; 10k tested). Pin is open drain |
+| plug pin 3, printer serial in | GPIO 23 | 10k in series (1k to 10k; 10k tested). Pin is open drain |
+| plug pin 2, printer serial out | GPIO 19 | 10k in series, and 10k from the cable side of that resistor (node A) up to 3V3. Nothing to ground |
+| plug pin 6, ground | GND | |
+| plug pin 1 (5 V), pin 4, bare shield | nothing | tape off, each on its own |
+| **Game Boy lead** (left-hand header, UNTESTED, see the caution) | | |
+| Game Boy clock (assumed 5 V) | GPIO 34 | 10k in series, 20k from the GPIO to ground |
+| Game Boy serial out (assumed 5 V) | GPIO 35 | 10k in series, 20k from the GPIO to ground |
 | Game Boy serial in | GPIO 32 | 1k in series |
-| both grounds | GND | |
-| both 5 V wires, spares | nothing | tape off, each on its own |
+| ground | GND | |
+| 5 V wire, spares | nothing | tape off, each on its own |
+
+Nine resistors as drawn: four 10k on the printer lead; two 10k, two 20k and one 1k on the Game
+Boy lead.
 
 One link cable cut in half gives both leads. The two halves are not alike (a link cable swaps
 its two data wires from one plug to the other), so buzz out each half. Why these pins: see
 `src/config.h`. Redraw the picture with `.venv/bin/python firmware-combo/wiring.py`.
+
+### Printer lead: what the bench showed
+
+Measured with `firmware/` on a breadboard, the day the first page printed:
+
+- On the cable that was used: pin 6 ground is red, pin 5 clock is blue, pin 3 printer serial in
+  is green, pin 2 printer serial out is brown; pin 1 (5 V) is white and pin 4 is yellow, both
+  unused, as is the bare shield wire. The pin numbers hold for any cable. The colours do not.
+- The printer's clock and serial-in pins have weak pull-ups of their own: the open wires sit at
+  4.3 V.
+- The printer's serial out does not drive a high into a load. With the original circuit (10k in
+  series, then 20k/22k from GPIO 19 to ground) the ESP32 read `0x00` for every byte and the
+  printer looked dead. With that resistor to ground removed and a 10k pull-up from the cable
+  side of the series resistor to the ESP32's 3V3 pin, the printer answered `81 00` at
+  half-clocks of 62, 250, 500, 1000 and 2000 µs, and a full test page printed.
+- The driver sets the clock and data-out pins to `OUTPUT_OPEN_DRAIN`, so the ESP32 only pulls
+  them low and the printer's pull-ups make the highs. That is what printed. Whether plain 3.3 V
+  push-pull outputs would have worked too was never isolated, because the reply-line fault
+  masked everything while it was being tried.
+- The series resistors on clock and data out were 10k (no 1k to hand), and that works at the
+  normal 62 µs half-clock. Anything from 1k to 10k should do; only 10k has been tested.
+
+### Game Boy lead: caution, untested
+
+Nothing on the Game Boy side has been on hardware: not the circuit, not the pins, not the
+timing. It was designed with the same kind of assumptions that turned out wrong on the printer
+side:
+
+- that the Game Boy's clock and serial out are push-pull 5 V outputs that can drive a 10k/20k
+  divider;
+- that the Game Boy will accept the ESP32 answering at 3.3 V through 1k into its serial in.
+
+Neither has been measured. Before connecting the Game Boy lead to the ESP32, switch the Game Boy
+on with the lead plugged in and measure every open wire of the lead against ground with a meter
+(the way the printer's open wires were found to sit at 4.3 V). Write the voltages down. The
+circuit, and the reasoning about pins 34/35 in `src/config.h`, may have to change the way the
+printer side did. The code and circuit for this side are deliberately left as they were until
+that has been done.
 
 ## Serial keys and LED
 
@@ -145,20 +191,28 @@ lowest point. If the lowest point drops under about 15 KB, raise `HEAP_RESERVE_B
 Keep the serial monitor open throughout. After each step press `q` and note anything that is
 not zero in the error counts.
 
-**0. Wiring, before any power.** Buzz out both leads. Check with a meter: no connection between
-either 5 V wire and anything; ground of both plugs to ESP32 GND; each 20k from its GPIO to GND.
-Then power the Game Boy alone (lead plugged in, ESP32 unpowered) and measure GPIO 34 to GND:
-about 3.3 V. Power the printer alone and measure GPIO 19 to GND: 3.3 V or less.
-*Failure:* anything near 5 V on a GPIO: a divider is missing or wired the wrong way round.
-About 2.2 V on GPIO 34 would mean that Game Boy signals at 3.3 V; stop and say so.
+**0a. Game Boy lead, before it touches the ESP32.** This side is untested (see the caution
+above). Game Boy on, lead plugged in, the cut end connected to nothing: measure each wire
+against the lead's ground and write the voltages down. Only then decide whether the dividers as
+drawn are right for it.
+
+**0b. Wiring, before any power.** Buzz out both leads. Check with a meter: no connection between
+either 5 V wire and anything; ground of both plugs to ESP32 GND. Printer lead: 10k between
+node A and the 3V3 pin, 10k between node A and GPIO 19, and no resistor from that line to GND.
+Game Boy lead, if step 0a agreed with the design: each 20k from its GPIO to GND; then power the
+Game Boy alone (lead plugged in, ESP32 unpowered) and measure GPIO 34 to GND. The design expects
+about 3.3 V; this has never been measured.
+*Failure:* anything near 5 V on GPIO 34 or 35: a divider is missing or wired the wrong way
+round. Any other surprise on the Game Boy lead: stop and say so.
 
 **1. Printer status.** Printer on, power the ESP32.
 *Expect:* the banner, the two pin lines, `Heap: ... free at boot, ... after the picture pool (216
 bands, 138240 bytes)`, `Game Boy pictures guaranteed room during the biggest print job: 8`,
 `Printer answered. Status 0x00 (ready)`, then `Wifi connected, IP ...` and `Printer found.` Press
 `s` any time for the same check. LED off.
-*Failure:* `No answer from the printer...`: printer off, ground missing, or swap the printer
-lead's two data wires. A guaranteed count below 8 or a `**` line: memory is shorter than
+*Failure:* `No answer from the printer...`: printer off, ground missing, the 10k pull-up from
+node A to 3V3 missing (the reply line then reads all zeros), or swap the printer lead's two data
+wires. The plain `firmware/` build has a `d` key that shows the raw reply bytes; this one does not. A guaranteed count below 8 or a `**` line: memory is shorter than
 estimated; send the boot log.
 
 **2. Test print.** Press `p`.
