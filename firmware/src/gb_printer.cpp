@@ -7,7 +7,7 @@ const uint8_t CMD_DATA = 0x04;
 const uint8_t CMD_STATUS = 0x0F;
 
 const int HALF_CLOCK_US = 62;    // ~8 kHz, same as a Game Boy
-const int BYTE_GAP_US = 300;     // breathing room between bytes
+const int BYTE_GAP_US = 100;     // between bytes (was 300; shortens the pause between pages)
 const int PACKET_GAP_MS = 5;
 
 const int ROWS_PER_BAND = 16;    // one data packet = 160x16 px = 640 bytes

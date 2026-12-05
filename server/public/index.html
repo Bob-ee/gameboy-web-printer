@@ -12,7 +12,7 @@
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
-  html, body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }   /* nothing may widen the page and push it off-centre */
+  html, body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }   /* nothing may widen the page and push it off-center */
   body {
     margin: 0; background: var(--shell); color: var(--ink);
     font: 16px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -80,7 +80,7 @@
   .filebtn { position: relative; overflow: hidden; }
   input[type=file] { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0; font-size: 0; cursor: pointer; }
 
-  .note { margin-top: 14px; padding: 12px; border-radius: 10px; background: var(--lcd); font-size: 14px; }
+  .note { margin-top: 14px; padding: 12px; border-radius: 10px; background: var(--lcd); font-size: 14px; white-space: pre-line; }
   .note.err { background: #f3c7c2; }
 
   /* ---- code entry ---- */
@@ -239,12 +239,14 @@
     </form>
 
     <div id="app">
-      <p id="tagline">Take or choose a photo.<br>It prints in four shades of grey.</p>
+      <p id="tagline">Take or choose a photo.<br>It prints in four shades of gray.</p>
       <div class="row">
         <label class="filebtn">Take photo<input id="cam" type="file" accept="image/*" capture="environment"></label>
         <label class="filebtn secondary">Choose photo<input id="pick" type="file" accept="image/*"></label>
       </div>
       <button id="booth" class="secondary" type="button" style="width:100%;margin-top:10px">Photo booth (4 shots)</button>
+
+      <p id="tidbit" class="sub" style="text-align:center;min-height:2.6em;cursor:pointer" title="Tap for another"></p>
 
       <div id="status" class="note hide" role="status" aria-live="polite"></div>
 
@@ -296,7 +298,7 @@
         <label class="ctl"><span>Size</span><input id="isize" type="range" min="8" max="170" value="40"></label>
         <label class="ctl"><span>Tilt</span><input id="irot" type="range" min="-180" max="180" value="0"></label>
         <div class="row">
-          <button id="iflip" class="secondary" type="button">Swap colours</button>
+          <button id="iflip" class="secondary" type="button">Swap colors</button>
           <button id="idel" class="secondary" type="button">Remove</button>
           <button id="idone" type="button">Done</button>
         </div>
@@ -406,14 +408,108 @@
     'Printing… the elves are on it.',
     'Printing… Santa\'s workshop runs on 1998 hardware.',
     'Printing… tiny heater, big Christmas spirit.',
-    'Printing… no returns, even with a gift receipt.'
+    'Printing… no returns, even with a gift receipt.',
+    'Printing… this printer is older than some of the guests.',
+    'Printing… four shades of gray, zero megapixels.',
+    'Printing… powered by six AA batteries and stubbornness.',
+    'Printing… please wait, 1998 is thinking.',
+    'Printing… it was cutting-edge when Furby was.',
+    'Printing… 160 pixels wide, as the ancients intended.',
+    'Printing… it has outlived three of your phones.',
+    'Printing… same paper as a gas station receipt, more love.',
+    'Printing… no cloud, no app, just a tiny hot rock.',
+    'Printing… dial-up speed, Christmas-morning patience.',
+    'Printing… last firmware update: never.',
+    'Printing… Grandpa\'s Instagram is warming up.'
   ];
   var DONE = [
     'Done! Go unwrap it from the printer.',
     'Done! That one goes on the fridge. Or the tree.',
-    'Done! Grab it before an elf does.'
+    'Done! Grab it before an elf does.',
+    'Done! Not bad for a printer that remembers Y2K.',
+    'Done! Hot off a 28-year-old press.',
+    'Done! Vintage on arrival.',
+    'Done! Handle with care, it fades like a receipt.'
   ];
   function pick(list) { return list[Math.floor(Math.random() * list.length)]; }
+  // Shown under the status line while a guest waits in line or watches their photo print: one every few seconds.
+  var TIDBITS = [
+    'Fun fact: the Game Boy Printer came out in 1998 and runs on six AA batteries.',
+    'Fun fact: the 1999 Guinness Book of Records listed the Game Boy Camera as the world\'s smallest digital camera.',
+    'Fun fact: a Game Boy Camera photo is 128 by 112 pixels. That is about 0.014 megapixels.',
+    'Fun fact: the Game Boy Camera could hold 30 photos. Choose wisely.',
+    'Fun fact: the camera\'s lens swivels 180 degrees. Selfies, in 1998.',
+    'Fun fact: the cover of Neil Young\'s album Silver & Gold is a Game Boy Camera photo taken by his daughter Amber.',
+    'Fun fact: your photo travels to the printer at about one kilobyte per second.',
+    'Fun fact: every print is 160 pixels wide and uses exactly four shades.',
+    'Fun fact: the printer has no ink. It prints by heating special paper, like a receipt.',
+    'Fun fact: in Japan these were called the Pocket Printer and the Pocket Camera.',
+    'Fun fact: the original Game Boy came out in 1989 with a screen in four shades of green.',
+    'Fun fact: the Game Boy screen is 160 by 144 pixels. Your phone has a few more.',
+    'Fun fact: in 1993 cosmonaut Aleksandr Serebrov took a Game Boy to the Mir space station and played Tetris in orbit.',
+    'Fun fact: a Game Boy badly burned in the Gulf War still worked. Nintendo kept it running Tetris in its New York store until 2023.',
+    'Fun fact: the Game Boy and Game Boy Color together sold 118.69 million units.',
+    'Fun fact: the Game Boy has 8 kilobytes of working memory. One photo from your phone is hundreds of times bigger.',
+    'Fun fact: the Game Boy Color could show 56 colors at once, chosen from 32,768. It felt like the future.',
+    'Fun fact: Pokémon started on the Game Boy in 1996. Pokémon Yellow could print Pokédex entries as stickers on this printer.',
+    'Fun fact: Zelda: Link\'s Awakening DX hid a photographer in the game. He takes up to 12 pictures you can print.',
+    'Fun fact: the Game Boy Pocket ran on just two AAA batteries.',
+    'Fun fact: Game Boy creator Gunpei Yokoi called his approach "lateral thinking with withered technology". Cheap old parts, clever ideas.',
+    'Fun fact: the Game Boy Camera and Printer went on sale in Japan on the same day, February 21, 1998.',
+    'Fun fact: Game Boy Printer paper is 38 millimeters wide and has a sticky back. Every print was a sticker.',
+    'Fun fact: the Game Boy Camera cost about 50 dollars when it launched in the US in 1998.',
+    'Fun fact: 110 games could use the Game Boy Printer, but only 35 of them were released outside Japan.',
+    'Fun fact: Hirokazu Tanaka, who helped design the Game Boy Camera and Printer, also wrote the music for Metroid.',
+    'Fun fact: in 2017 an astronomy student photographed Jupiter with a Game Boy Camera through a telescope built in 1838.',
+    'Fun fact: the Tetris cartridge that went to Mir spent 196 days in space and circled the Earth more than 3,000 times.',
+    'Fun fact: Guinness World Records lists Tetris on the Game Boy as the first video game played in space.',
+    'Fun fact: the space-flown Game Boy was sold at auction in 2011 for 1,220 dollars.',
+    'Fun fact: Tetris came in the box with the Game Boy in North America and Europe. It sold more than 35 million copies.',
+    'Fun fact: the famous Tetris tune on the Game Boy is a Russian folk song called Korobeiniki.',
+    'Fun fact: inside Nintendo the Game Boy was code-named Dot Matrix Game. That is why its model number is DMG-01.',
+    'Fun fact: the Game Boy joined the National Toy Hall of Fame in 2009.',
+    'Fun fact: the first batch of Game Boys in Japan sold out in about two weeks.',
+    'Fun fact: the Game Boy makes all its music with just four sound channels.',
+    'Fun fact: the Game Boy Light of 1998 was the first Game Boy with a light-up screen. It was only sold in Japan.',
+    'Fun fact: the letters in the Game Boy Color logo match its first five shell colors: Berry, Grape, Kiwi, Dandelion and Teal.',
+    'Fun fact: hold a direction and a button while a Game Boy Color starts up and old gray games get one of 12 color palettes.',
+    'Fun fact: the Game Boy Color has an infrared port, so two of them can swap data with no cable.',
+    'Fun fact: LEGO released a 421-piece Game Boy in October 2025. It does not print photos.',
+    'Fun fact: the first Pokémon games, Red and Green, came out in Japan on February 27, 1996.',
+    'Why did the Game Boy get coal for Christmas? It kept pressing everyone\'s buttons.',
+    'What do elves use to take selfies? Their elf-phones. This is the other option.',
+    'What is Santa\'s favorite game? Anything with a sleigh-ve file.',
+    'Why is the printer so calm? It has been through a lot of paper cuts.',
+    'Santa checks his list twice. This printer checks every 640 bytes.',
+    'How does a snowman get to the party? By icicle. How does your photo get to the printer? Slowly.',
+    'What did the Game Boy say to the smartphone? "Call me when your battery lasts 15 hours."',
+    'The printer does not judge your photo. It only has four shades to judge it with.',
+    'Your phone has three cameras. The Game Boy Camera has one, and it is doing its best.',
+    'No filters were harmed in the making of this print. There is only one filter.',
+    'Rudolph\'s nose would print as dark gray. Sorry, Rudolph.',
+    'This is the only printer at the party that never asks for cyan.',
+    'Somewhere, a 1998 engineer is very proud right now.',
+    'Blow on the cartridge. It does nothing, but it is tradition.',
+    'Please do not shake the print like a Polaroid. It will not help. It also will not hurt.'
+  ];
+  var tidbitAt = Math.floor(Math.random() * TIDBITS.length), tidbitStep = pick([5, 7, 11, 13].filter(function (n) { return TIDBITS.length % n; }));   // steps that visit every entry before repeating
+  function nextTidbit() { tidbitAt = (tidbitAt + tidbitStep) % TIDBITS.length; return TIDBITS[tidbitAt]; }
+  // Home screen, when nothing is printing: one fact or joke, a new one every 12 seconds or on a tap.
+  // While the status note is up it carries its own, so this one steps aside.
+  function idleTidbit(fresh) {
+    var el = $('tidbit');
+    if (!el) return;
+    var quiet = $('status').classList.contains('hide');
+    if (quiet && (fresh || !el.textContent)) el.textContent = nextTidbit();
+    el.style.visibility = quiet ? 'visible' : 'hidden';
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    var el = $('tidbit'), n = 0;
+    if (!el) return;
+    el.addEventListener('click', function () { n = 0; idleTidbit(true); });
+    idleTidbit(true);
+    setInterval(function () { idleTidbit(++n % 12 === 0); }, 1000);
+  });
 
   function api(path) { return path + (path.indexOf('?') < 0 ? '?' : '&') + 'k=' + encodeURIComponent(key); }
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -566,7 +662,7 @@
                 ['polaroid', 'Instant'], ['film', 'Film']];
   var EMOJI = ['🎄', '🎅', '🤶', '🦌', '⛄', '🎁', '🔔', '🍪', '🥛', '🕯️', '🎉', '🔥', '💯', '❤️', '💩'];
 
-  // Face props, drawn by hand in the printer's four shades. Each fits a box about 100 wide, centred on 0,0.
+  // Face props, drawn by hand in the printer's four shades. Each fits a box about 100 wide, centerd on 0,0.
   function ink(c, fill) {   // dark shape with a white edge so it shows up on anything
     c.lineJoin = 'round'; c.lineWidth = 5; c.strokeStyle = WHITE; c.stroke(); c.fillStyle = fill || BLACK; c.fill();
   }
@@ -1041,17 +1137,17 @@
     var bright = parseInt($('bright').value, 10);
     var contrast = 1 + parseInt($('contrast').value, 10) / 100;
     var mode = $('dither').value, negative = $('negative').checked;
-    var grey = new Float32Array(fullW * h);
-    for (var i = 0; i < grey.length; i++) {
+    var gray = new Float32Array(fullW * h);
+    for (var i = 0; i < gray.length; i++) {
       var g = 0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2];
       g = (g - 128) * contrast + 128 + bright;
-      grey[i] = negative ? 255 - g : g;
+      gray[i] = negative ? 255 - g : g;
     }
 
     var shades = new Uint8Array(fullW * h);
     for (var y = 0; y < h; y++) {
       for (var x = 0; x < fullW; x++) {
-        var p = y * fullW + x, v = grey[p], level;
+        var p = y * fullW + x, v = gray[p], level;
         if (mode === 'bayer') {
           level = Math.floor(v / 85 + (BAYER[y & 3][x & 3] + 0.5) / 16);
         } else {
@@ -1060,11 +1156,11 @@
         level = level < 0 ? 0 : level > 3 ? 3 : level;
         if (mode === 'fs') {
           var err = v - level * 85;
-          if (x + 1 < fullW) grey[p + 1] += err * 7 / 16;
+          if (x + 1 < fullW) gray[p + 1] += err * 7 / 16;
           if (y + 1 < h) {
-            if (x > 0) grey[p + fullW - 1] += err * 3 / 16;
-            grey[p + fullW] += err * 5 / 16;
-            if (x + 1 < fullW) grey[p + fullW + 1] += err / 16;
+            if (x > 0) gray[p + fullW - 1] += err * 3 / 16;
+            gray[p + fullW] += err * 5 / 16;
+            if (x + 1 < fullW) gray[p + fullW + 1] += err / 16;
           }
         }
         shades[p] = 3 - level;   // 0 = white, 3 = black
@@ -1304,18 +1400,20 @@
 
   function follow(id, label) {
     var printingLine = pick(PRINTING);
+    var tidbit = nextTidbit(), polls = 0;
+    function extra() { if (++polls % 6 === 0) tidbit = nextTidbit(); return '\n\n' + tidbit; }   // a new one about every 9 seconds
     function poll() {
       return fetch(api('/api/job/' + id)).then(function (r) { return r.json(); }).then(function (j) {
         if (j.error) throw new Error(j.error);
         if (j.state === 'done') return;
         if (j.state === 'error') throw new Error(j.msg || 'The printer reported a problem.');
-        if (j.state === 'printing') say(label + printingLine);
+        if (j.state === 'printing') say(label + printingLine + extra());
         else if (j.paused) say(label + 'The host has paused printing. Your photo is safe in line.');
         else if (j.trouble === 'missing') say(label + 'The printer is off or unplugged. Your photo is safe in line and prints when it is back.');
         else if (j.trouble || j.msg) say(label + 'The printer hiccuped. Your photo is safe in line while it tries again.');
         else if (!j.online) say(label + 'The printer is napping. Your photo is in line for when it wakes up.');
-        else if (j.position > 1) say(label + (j.position - 1) + ' ahead of you. Go check on the cookies.');
-        else say(label + 'You are next. Look nice, not naughty.');
+        else if (j.position > 1) say(label + (j.position - 1) + (j.position === 2 ? ' print' : ' prints') + ' ahead of you. Hold tight.' + extra());
+        else say(label + 'You are next. Look nice, not naughty.' + extra());
         return wait(1500).then(poll);
       });
     }
@@ -1407,7 +1505,7 @@
     ctx.putImageData(img, 0, top);
   }
 
-  // Thumbnails are one Game Boy frame (160x144): the middle of a long print, or a short one centred.
+  // Thumbnails are one Game Boy frame (160x144): the middle of a long print, or a short one centerd.
   function paintThumb(canvas, tiles) {
     var rows = tiles.length / ROW_BYTES;
     if (rows >= 144) paintTiles(canvas, tiles, (rows - 144) >> 1, 144, 0);
