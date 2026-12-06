@@ -52,8 +52,16 @@ static uint32_t ledOffAtMs = 0;
 // Nothing here blocks or allocates: two register accesses, a timestamp and the
 // emulator's state machine.
 
+// Wiring check: raw edge counts on all three wires, shown by the i key. The s
+// key lets go of our output line so that wire can be watched too.
+static volatile uint32_t clockEdges = 0, dataInEdges = 0, dataOutEdges = 0;
+static bool sniffing = false;
+static void IRAM_ATTR onDataInChange() { dataInEdges = dataInEdges + 1; }
+static void IRAM_ATTR onDataOutChange() { dataOutEdges = dataOutEdges + 1; }
+
 static void IRAM_ATTR onClockRise() {
   uint32_t in = (GPIO.in >> PIN_GB_DATA_IN) & 1;  // sample first, before anything else
+  clockEdges = clockEdges + 1;
   uint32_t now = (uint32_t)esp_timer_get_time();
   portENTER_CRITICAL_ISR(&emuMux);
   uint8_t out = emu.clockBit((uint8_t)in, now);
@@ -307,6 +315,10 @@ static void showInfo() {
   Serial.printf("relay: %s\n", SERVER_URL);
   Serial.printf("link: last clock edge %u ms ago, clock pin reads %d (1 = Game Boy on and idle)\n",
                 (unsigned)linkIdleMs(), digitalRead(PIN_GB_CLOCK));
+  Serial.printf("wires: %u clock rises, %u changes on data in, %u changes on data out%s; now clock %d, in %d, out %d\n",
+                (unsigned)clockEdges, (unsigned)dataInEdges, (unsigned)dataOutEdges,
+                sniffing ? " (listening only)" : " (not watched)", digitalRead(PIN_GB_CLOCK),
+                digitalRead(PIN_GB_DATA_IN), digitalRead(PIN_GB_DATA_OUT));
   Serial.printf("picture: %u rows buffered, %u rows printed, %s%s\n",
                 (unsigned)(info.bufferedBytes / BYTES_PER_ROW),
                 (unsigned)(info.printedBytes / BYTES_PER_ROW),
@@ -387,6 +399,12 @@ static void handleSerial() {
       Serial.printf("Packet log %s.\n", packetLog ? "on" : "off");
     }
     if (c == 'i') showInfo();
+    if (c == 's' && !sniffing) {
+      sniffing = true;  // until the next reset: answer nothing, just watch all three wires
+      pinMode(PIN_GB_DATA_OUT, INPUT);
+      attachInterrupt(digitalPinToInterrupt(PIN_GB_DATA_OUT), onDataOutChange, CHANGE);
+      Serial.println("Listening only: data out released and watched. Reset to go back.");
+    }
     if (c == 't') testPicture();
     if (c == 'r') {
       if (pending) {
@@ -425,11 +443,12 @@ void setup() {
 
   pinMode(PIN_GB_CLOCK, INPUT);     // the dividers hold these low with no cable attached
   pinMode(PIN_GB_DATA_IN, INPUT);
-  pinMode(PIN_GB_DATA_OUT, OUTPUT);
+  pinMode(PIN_GB_DATA_OUT, OUTPUT_OPEN_DRAIN);  // low or let go; the Game Boy's own pull-up makes the 1
   digitalWrite(PIN_GB_DATA_OUT, LOW);
   // Attached from setup(), so the interrupt lives on the Arduino core, away
   // from the wifi stack's own interrupts on the other core.
   attachInterrupt(digitalPinToInterrupt(PIN_GB_CLOCK), onClockRise, RISING);
+  attachInterrupt(digitalPinToInterrupt(PIN_GB_DATA_IN), onDataInChange, CHANGE);
   Serial.printf("Listening for a Game Boy: clock GPIO %d, data in GPIO %d, data out GPIO %d\n",
                 PIN_GB_CLOCK, PIN_GB_DATA_IN, PIN_GB_DATA_OUT);
 
