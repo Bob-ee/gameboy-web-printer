@@ -41,7 +41,7 @@ const PAGE = path.join(__dirname, 'public', 'index.html');
 // The party wall: a page the host leaves open on a big screen, showing recent prints and what the printer is doing.
 const WALL_PAGE = path.join(__dirname, 'public', 'wall.html');
 const TIDBITS_JS = path.join(__dirname, 'public', 'tidbits.js'); // facts and jokes, shared by both pages
-const WALL_PHOTOS = 40; // newest prints sent to the wall: a few more than it shows at once on a big TV
+const WALL_PHOTOS = 120; // newest prints sent to the wall: it shows the newest and gives the older ones turns
 const TONIGHT_MS = 18 * 60 * 60 * 1000; // "tonight" on the wall: long enough for one party, short enough to leave out the last one
 // Demo printer: pretends to print whenever the real ESP32 is not connected.
 // DEMO_PRINTER=1 only sets how it starts; the host can switch it while the relay runs.
