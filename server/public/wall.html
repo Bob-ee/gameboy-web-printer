@@ -233,13 +233,16 @@
   var W = 160, FRAME = 144, ROW_BYTES = 40;
   var STORE = 'gbprint-code';   // the same slot the guest page uses, so a screen that already has the code needs nothing
   var POLL_MS = 2500, POLL_MAX_MS = 20000, FACT_MS = 15000;
-  var MAX_TILES = 36;           // prints in the grid at once; the relay sends a few more than this
+  var MAX_TILES = 36;           // prints in the grid at once; the relay sends more, and the older ones take turns
+  var SWAP_MS = 6000;           // with more prints than places, one of the bottom two rows changes this often
   var LINGER_MS = 60000;        // how long the printer stays on screen after the last new photo or finished print
   var SLIDE_MS = 650;           // the printer sliding away, a touch longer than its CSS animation
   var FEED_WAIT_MS = 900;       // on the way in: room is made, the printer arrives, and only then does the paper feed
   // For trying the wall out: /wall?linger=5 makes the printer leave after 5 seconds instead.
   var lingerTest = Number(new URLSearchParams(location.search).get('linger'));
   if (lingerTest > 0) LINGER_MS = lingerTest * 1000;
+  var swapTest = Number(new URLSearchParams(location.search).get('swap'));   // likewise /wall?swap=1
+  if (swapTest > 0) SWAP_MS = swapTest * 1000;
   var PAN_ROWS_PER_S = 24;      // how fast a long strip rolls past its window
   var TONES = [[0xf4,0xf1,0xe6],[0xa8,0xa8,0x98],[0x60,0x62,0x58],[0x1f,0x2a,0x1a]];
 
@@ -480,9 +483,58 @@
     return at;
   }
 
+  // ---------- more prints than places ----------
+  // The newest prints keep the top of the grid. The bottom two rows are shared by everything older: a print pushed
+  // out of the top drops into them, and every few seconds one place there is handed to an older print at random.
+
+  var rot = [];            // ids in the shared places, in the order they sit
+  var pinnedBefore = {};   // ids that held a top place at the last draw
+  var bag = [];            // older prints still to have their turn, shuffled
+  var lastSpot = -1;
+
+  // Which prints go in the grid, in order.
+  function arrange(list, g) {
+    if (!g.slots) return [];
+    if (list.length <= g.slots) {
+      rot = []; pinnedBefore = {};
+      list.forEach(function (p) { pinnedBefore[p.id] = true; });
+      return list.slice();
+    }
+    var share = Math.min(2 * g.cols, g.slots - g.cols);
+    if (share < 1) share = Math.max(1, g.slots >> 1);   // a grid of one row: half of it
+    var pinned = list.slice(0, g.slots - share), pool = list.slice(g.slots - share), byId = {}, next = [], used = {};
+    function take(id) { if (byId[id] && !used[id] && next.length < share) { used[id] = true; next.push(id); } }
+    pool.forEach(function (p) { byId[p.id] = p; });
+    pool.forEach(function (p) { if (pinnedBefore[p.id]) take(p.id); });   // just pushed out of the top
+    rot.forEach(take);                                                    // whatever was there stays put
+    pool.forEach(function (p) { take(p.id); });                           // and the newest of the rest fill any gaps
+    rot = next;
+    pinnedBefore = {};
+    pinned.forEach(function (p) { pinnedBefore[p.id] = true; });
+    return pinned.concat(rot.map(function (id) { return byId[id]; }));
+  }
+
+  function swapOne() {
+    if (!loaded || leaveTimer || document.hidden || !rot.length) return;
+    var list = mode === 'printer' ? photos.slice(1) : photos, waiting = {}, any = false;
+    list.forEach(function (p) { if (!cells[p.id]) { waiting[p.id] = true; any = true; } });
+    if (!any) return;
+    bag = bag.filter(function (id) { return waiting[id]; });
+    if (!bag.length) {
+      for (var id in waiting) bag.push(id);
+      for (var i = bag.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = bag[i]; bag[i] = bag[j]; bag[j] = t; }
+    }
+    var spot;
+    do { spot = Math.floor(Math.random() * rot.length); } while (rot.length > 1 && spot === lastSpot);
+    lastSpot = spot;
+    rot[spot] = bag.pop();
+    setTiles(list, calm ? null : snapshot());
+  }
+  setInterval(swapOne, SWAP_MS);
+
   // Rebuilds the grid from `list`. `before` (from snapshot) makes tiles travel from their old places; without it they just appear.
   function setTiles(list, before) {
-    var box = $('tiles'), g = gridFor(mode, list.length), show = list.slice(0, g.slots);
+    var box = $('tiles'), g = gridFor(mode, list.length), show = arrange(list, g);
     var sig = mode + '|' + show.map(function (p) { return p.id; }).join() + '|' + [g.k, g.cols, g.slots, g.lift].join();
     if (sig === drawn) { for (var id0 in cells) load(cells[id0].win); return; }
     drawn = sig;
@@ -500,6 +552,7 @@
       var cell = cells[p.id], fresh = !cell;
       if (fresh) {
         cell = cells[p.id] = el('div', 'tile');
+        cell.setAttribute('data-id', p.id);
         cell.win = makeWin(p);
         var frame = el('div', 'frame');
         frame.appendChild(cell.win);
@@ -801,12 +854,12 @@
   }
 
   function apply(j) {
-    var list = (j.photos || []).slice(0, MAX_TILES + 1), first = !loaded, known = {}, arrived = false, now = Date.now();
+    var list = j.photos || [], first = !loaded, known = {}, arrived = false, now = Date.now();
     photos.forEach(function (p) { known[p.id] = true; });
     list.forEach(function (p) { if (!known[p.id]) arrived = true; });
     photos = list;
     loaded = true;
-    // Bytes are only kept for prints still on screen.
+    // Bytes are only kept for prints the relay still lists.
     var keep = {};
     list.forEach(function (p) { keep[p.id] = true; });
     for (var id in tileCache) if (!keep[id]) delete tileCache[id];
