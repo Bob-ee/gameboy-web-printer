@@ -241,6 +241,9 @@
   // For trying the wall out: /wall?linger=5 makes the printer leave after 5 seconds instead.
   var lingerTest = Number(new URLSearchParams(location.search).get('linger'));
   if (lingerTest > 0) LINGER_MS = lingerTest * 1000;
+  var FEATURE_MS = 60000;       // a new print keeps the printer to itself at least this long
+  var featureTest = Number(new URLSearchParams(location.search).get('feature'));   // likewise /wall?feature=5
+  if (featureTest > 0) FEATURE_MS = featureTest * 1000;
   var swapTest = Number(new URLSearchParams(location.search).get('swap'));   // likewise /wall?swap=1
   if (swapTest > 0) SWAP_MS = swapTest * 1000;
   var PAN_ROWS_PER_S = 24;      // how fast a long strip rolls past its window
@@ -853,15 +856,38 @@
     setStatus(big, sub, led);
   }
 
+  // ---------- one new print at a time ----------
+  // Prints that arrive close together take turns: each comes out of the wall's printer in the order it was sent
+  // and keeps that place for FEATURE_MS before the next one is let on. Until its turn a print is simply not shown.
+
+  var listed = null;      // every id the relay listed last time; null before the first answer
+  var held = [];          // new prints waiting for their turn, oldest first
+  var lastRelease = 0;    // when the newest print on show was let on
+
+  // Takes the relay's list (newest first) and gives back the part to show. `fresh`: something new was sent;
+  // `released`: a print was let on in this call.
+  function gate(raw, now) {
+    var here = {}, fresh = false, released = false, i;
+    raw.forEach(function (p) { here[p.id] = true; });
+    held = held.filter(function (id) { return here[id]; });   // the host may have removed one
+    if (!listed) lastRelease = raw[0] ? Math.min(now, raw[0].t) : 0;   // a wall opened mid-party shows everything at once
+    else for (i = raw.length - 1; i >= 0; i--) if (!listed[raw[i].id]) { held.push(raw[i].id); fresh = true; }
+    listed = here;
+    if (held.length && now - lastRelease >= FEATURE_MS) { held.shift(); lastRelease = now; released = true; }
+    var wait = {};
+    held.forEach(function (id) { wait[id] = true; });
+    return { list: raw.filter(function (p) { return !wait[p.id]; }), fresh: fresh, released: released };
+  }
+
   function apply(j) {
-    var list = j.photos || [], first = !loaded, known = {}, arrived = false, now = Date.now();
+    var raw = j.photos || [], first = !loaded, known = {}, now = Date.now();
     photos.forEach(function (p) { known[p.id] = true; });
-    list.forEach(function (p) { if (!known[p.id]) arrived = true; });
+    var turn = gate(raw, now), list = turn.list, arrived = turn.released;
     photos = list;
     loaded = true;
     // Bytes are only kept for prints the relay still lists.
     var keep = {};
-    list.forEach(function (p) { keep[p.id] = true; });
+    raw.forEach(function (p) { keep[p.id] = true; });
     for (var id in tileCache) if (!keep[id]) delete tileCache[id];
 
     // The relay hands over the guest code (never the host's, whichever one opened this wall) for the scan-to-join link.
@@ -875,7 +901,7 @@
 
     // The printer is on screen while anything waits or prints, and for a while after the last sign of life.
     // A wall opened just after a photo was sent starts there too.
-    busy = !!(j.printing || j.queued);
+    busy = !!(j.printing || j.queued || held.length);   // and while a print still waits for its turn on the wall
     if (first) lastActive = list[0] ? Math.min(now, list[0].t) : 0;
     if (busy || (arrived && !first)) lastActive = now;
     show(busy || now - lastActive < LINGER_MS ? 'printer' : 'gallery', first, known);
@@ -887,7 +913,7 @@
     $('count').classList.toggle('hide', !n);
     // Sounds follow the relay's own totals, so a reprint or a print that never shows on the wall is heard too,
     // and two jobs between polls are not mistaken for none. A new photo id counts as sent even without the totals.
-    var sentUp = arrived || (lastSent !== null && j.sent > lastSent), doneUp = lastPrinted !== null && j.printed > lastPrinted;
+    var sentUp = turn.fresh || (lastSent !== null && j.sent > lastSent), doneUp = lastPrinted !== null && j.printed > lastPrinted;
     lastSent = typeof j.sent === 'number' ? j.sent : null;
     lastPrinted = typeof j.printed === 'number' ? j.printed : null;
     if (!first && sentUp) play(SUBMIT_NOTES);
