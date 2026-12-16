@@ -32,6 +32,19 @@ class GBPrinter {
 
   const char* lastError() const { return _error; }
 
+  // Link speed. The printer is a link slave, so it follows whatever clock we give it; the Game Boy's own
+  // speed (62 us half-clock, 100 us between bytes) is the safe default. A faster pair is only used after
+  // speedTest() has shown the printer takes it without errors.
+  static const int SAFE_HALF_US = 62, SAFE_GAP_US = 100;
+  void setSpeed(int halfClockUs, int byteGapUs);
+  int halfClockUs() const;
+  int byteGapUs() const;
+  bool isSafeSpeed() const { return halfClockUs() >= SAFE_HALF_US; }
+
+  // Sends `rounds` full-size data packets of noise at this speed, each followed by a status check, then
+  // clears the printer's buffer with init. Prints nothing. Returns how many rounds came back clean.
+  int speedTest(int halfClockUs, int byteGapUs, int rounds);
+
  void rawStatus(uint8_t* rx, int halfClockUs);  // wiring diagnostic
 
  private:

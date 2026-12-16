@@ -14,7 +14,8 @@ const int ROWS_PER_BAND = 16;    // one data packet = 160x16 px = 640 bytes
 const int BAND_BYTES = 640;
 const int BANDS_PER_PAGE = 9;    // printer buffer holds 160x144
 const uint8_t PALETTE = 0xE4;    // 0=white ... 3=black
-int g_half = HALF_CLOCK_US;   // changed only by the wiring diagnostic
+int g_half = HALF_CLOCK_US;
+int g_gap = BYTE_GAP_US;
 }  // namespace
 
 void GBPrinter::begin(int pinClock, int pinToPrinter, int pinFromPrinter) {
@@ -44,7 +45,7 @@ uint8_t GBPrinter::xfer(uint8_t out) {
     digitalWrite(_clk, HIGH);
     delayMicroseconds(g_half);
   }
-  delayMicroseconds(BYTE_GAP_US);
+  delayMicroseconds(g_gap);
   return in;
 }
 
@@ -74,10 +75,42 @@ bool GBPrinter::packet(uint8_t cmd, const uint8_t* data, uint16_t len, uint8_t* 
 // reply line is stuck high or low.
 void GBPrinter::rawStatus(uint8_t* rx, int halfClockUs) {
   static const uint8_t tx[10] = {0x88, 0x33, CMD_STATUS, 0x00, 0x00, 0x00, 0x0F, 0x00, 0x00, 0x00};
+  int keep = g_half;
   g_half = halfClockUs;
   for (int i = 0; i < 10; ++i) rx[i] = xfer(tx[i]);
-  g_half = HALF_CLOCK_US;
+  g_half = keep;
   delay(PACKET_GAP_MS);
+}
+
+void GBPrinter::setSpeed(int halfClockUs, int byteGapUs) {
+  g_half = halfClockUs;
+  g_gap = byteGapUs;
+}
+int GBPrinter::halfClockUs() const { return g_half; }
+int GBPrinter::byteGapUs() const { return g_gap; }
+
+int GBPrinter::speedTest(int halfClockUs, int byteGapUs, int rounds) {
+  static uint8_t noise[BAND_BYTES];
+  int keepHalf = g_half, keepGap = g_gap, good = 0;
+  uint32_t seed = 0x2545F491u;
+  setSpeed(halfClockUs, byteGapUs);
+  for (int r = 0; r < rounds; ++r) {
+    for (int i = 0; i < BAND_BYTES; ++i) {  // fresh bytes each round, so every bit pattern gets a go
+      seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
+      noise[i] = (uint8_t)seed;
+    }
+    uint8_t st = 0xFF;
+    bool ok = packet(CMD_INIT, nullptr, 0, &st) && !(st & ST_ANY_ERROR);
+    ok = ok && packet(CMD_DATA, noise, BAND_BYTES, &st) && !(st & ST_ANY_ERROR);
+    ok = ok && packet(CMD_STATUS, nullptr, 0, &st) && !(st & ST_ANY_ERROR);
+    if (ok) ++good;
+  }
+  delay(150);  // a printer that lost its place in a packet starts over after ~100 ms of silence
+  setSpeed(SAFE_HALF_US, SAFE_GAP_US);
+  uint8_t st;
+  packet(CMD_INIT, nullptr, 0, &st);  // drop the noise from the printer's buffer
+  setSpeed(keepHalf, keepGap);
+  return good;
 }
 
 bool GBPrinter::fail(const char* what, uint8_t status) {

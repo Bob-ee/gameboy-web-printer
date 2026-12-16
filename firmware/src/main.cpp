@@ -9,9 +9,13 @@
 //       status packet at half-clocks of 62, 250, 500, 1000 and 2000 us. A good
 //       link ends each line with 81 00; all 00 or all FF means the reply line
 //       is stuck (for all 00, check the 10k pull-up to 3V3, see config.h).
+//   f = find the fastest link speed the printer takes (runs by itself once, the
+//       first time a printer answers, and is remembered across restarts)
+//   r = back to the normal Game Boy speed, and forget the saved one
 
 #include <Arduino.h>
 #include <HTTPClient.h>
+#include <Preferences.h>
 #include <WiFi.h>
 
 #include "config.h"
@@ -37,6 +41,65 @@ static void blink(int times, int ms) {
     led(false);
     delay(ms);
   }
+}
+
+// The "got a job" flashes run on the other core, so the photo starts going to the printer at once.
+static void blinkTask(void*) {
+  blink(6, 60);
+  led(true);  // on while printing
+  vTaskDelete(nullptr);
+}
+static void blinkGotJob() { xTaskCreatePinnedToCore(blinkTask, "blink", 2048, nullptr, 1, nullptr, 0); }
+
+// ---------- link speed ----------
+// Pairs to try, slowest first: half-clock and gap between bytes, in microseconds.
+static const int SPEEDS[][2] = {{40, 70}, {30, 50}, {20, 40}, {15, 30}, {10, 20}, {8, 16}, {6, 12}, {4, 8}};
+static const int N_SPEEDS = sizeof(SPEEDS) / sizeof(SPEEDS[0]);
+static Preferences prefs;
+static bool speedChecked = false;  // a speed has been found (or tried) for this printer
+
+static void useSpeed(int half, int gap, bool save) {
+  printer.setSpeed(half, gap);
+  if (save) {
+    prefs.putInt("half", half);
+    prefs.putInt("gap", gap);
+  }
+  Serial.printf("Link speed: %d us half-clock, %d us between bytes%s\n", half, gap,
+                half >= GBPrinter::SAFE_HALF_US ? " (normal Game Boy speed)" : "");
+}
+
+static void backToSafeSpeed() {
+  prefs.remove("half");
+  prefs.remove("gap");
+  useSpeed(GBPrinter::SAFE_HALF_US, GBPrinter::SAFE_GAP_US, false);
+}
+
+// Steps up through SPEEDS until a pair drops even one packet, then settles one step below the fastest
+// clean one, for margin. Takes well under a minute and prints nothing.
+static void findSpeed() {
+  uint8_t st;
+  if (!printer.probe(&st)) {
+    Serial.println("No printer answering; speed test skipped.");
+    return;
+  }
+  Serial.println("Finding the fastest link speed the printer takes...");
+  int best = -1;
+  for (int i = 0; i < N_SPEEDS; ++i) {
+    int good = printer.speedTest(SPEEDS[i][0], SPEEDS[i][1], 10);
+    Serial.printf("  %2d us / %2d us: %d of 10 clean\n", SPEEDS[i][0], SPEEDS[i][1], good);
+    if (good < 10) break;
+    best = i;
+  }
+  speedChecked = true;
+  int pick = best - 1;  // one step back from the edge
+  if (pick < 0) {
+    Serial.println("Nothing faster than normal was reliable.");
+    prefs.putInt("half", GBPrinter::SAFE_HALF_US);  // remembered, so the test does not rerun every boot
+    prefs.putInt("gap", GBPrinter::SAFE_GAP_US);
+    useSpeed(GBPrinter::SAFE_HALF_US, GBPrinter::SAFE_GAP_US, false);
+    return;
+  }
+  useSpeed(SPEEDS[pick][0], SPEEDS[pick][1], true);
 }
 
 static void showProgress(int page, int pages) {
@@ -189,8 +252,8 @@ static void pollRelay() {
 
   int rows = len / BYTES_PER_ROW;
   Serial.printf("Job %s: %d rows, exposure %d\n", jobId.c_str(), rows, exposure);
-  blink(6, 60);  // "got a job" - the download itself is too quick to see
-  led(true);     // on while printing
+  blinkGotJob();  // "got a job" - the download itself is too quick to see
+  uint32_t t0 = millis();
   bool ok;
   if (demo) {  // no printer attached and the relay is in demo mode: pretend, at roughly real speed
     Serial.println("  demo print (no printer attached)");
@@ -202,7 +265,15 @@ static void pollRelay() {
     ok = true;
   } else {
     ok = printer.print(tiles, rows, (uint8_t)exposure, 3, showProgress);
+    // A failure at a fast speed might be the speed. Drop back to normal; the relay retries the job.
+    if (!ok && !printer.isSafeSpeed()) {
+      Serial.println("  failed at a fast link speed; going back to normal speed for good");
+      backToSafeSpeed();
+      prefs.putInt("half", GBPrinter::SAFE_HALF_US);
+      prefs.putInt("gap", GBPrinter::SAFE_GAP_US);
+    }
   }
+  Serial.printf("  took %lu ms\n", (unsigned long)(millis() - t0));
   led(false);
   Serial.println(ok ? "  printed." : printer.lastError());
   reportDone(jobId, ok, ok ? "" : printer.lastError());
@@ -220,6 +291,12 @@ void setup() {
     Serial.println("Out of memory for the image buffer; halting.");
     for (;;) delay(1000);
   }
+  prefs.begin("gbprint");
+  int half = prefs.getInt("half", 0), gap = prefs.getInt("gap", 0);
+  if (half > 0 && gap > 0) {
+    speedChecked = true;
+    useSpeed(half, gap, false);
+  }
   checkPrinter();
   connectWifi();
 }
@@ -230,6 +307,12 @@ void loop() {
     if (c == 's') checkPrinter();
     if (c == 't') testPrint();
     if (c == 'd') diagnose();
+    if (c == 'f') findSpeed();
+    if (c == 'r') backToSafeSpeed();
+  }
+  if (!speedChecked) {  // first time a printer answers on a fresh board: find its speed once
+    uint8_t st;
+    if (printer.probe(&st)) findSpeed();
   }
   if (WiFi.status() != WL_CONNECTED) {
     connectWifi();

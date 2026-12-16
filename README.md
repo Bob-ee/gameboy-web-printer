@@ -135,7 +135,7 @@ needed a 10k from EN to 3V3. My current boards hold EN up on their own, so it's 
 Pins are set in each `src/config.h`.
 
 For bench checks, the printer side has these serial keys: `s` asks the printer for its status (a wiring
-check that prints nothing), `t` prints a test pattern, `d` shows the raw reply bytes at five clock speeds. If `s` gets no answer,
+check that prints nothing), `t` prints a test pattern, `d` shows the raw reply bytes at five clock speeds, `f` finds the fastest link speed the printer takes (it also runs by itself once, the first time a printer answers), and `r` goes back to normal Game Boy speed. If `s` gets no answer,
 swap the two data wires.
 
 Game Boy side keys: `i` shows state and raw edge counts on all three wires, `l` turns on a per-packet log, `t`
