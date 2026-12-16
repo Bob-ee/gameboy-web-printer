@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#e3ebe6">
 <title>Christmas 2026</title>
 <style>
@@ -11,7 +11,10 @@
     --shell: #e3ebe6; --accent: #b3202a; --muted: #55635a;
   }
   * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; }
+  html { -webkit-text-size-adjust: 100%; touch-action: manipulation; }   /* no double-tap zoom */
+  /* Taps are for buttons: no selecting text, no press-and-hold menus, no grey tap flash. Typing still works. */
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; }
   html, body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }   /* nothing may widen the page and push it off-center */
   body {
     margin: 0; background: var(--shell); color: var(--ink);
@@ -397,6 +400,11 @@
 
 <script src="/tidbits.js"></script>
 <script>
+  // iPhone Safari ignores user-scalable=no, so stop pinch and double-tap zoom here. The photo editor's own
+  // pinch and rotate keep working: they come from touch events on the canvas, not from these.
+  ['gesturestart', 'gesturechange', 'dblclick'].forEach(function (t) {
+    document.addEventListener(t, function (e) { e.preventDefault(); }, { passive: false });
+  });
 (function () {
   'use strict';
   var W = 160, ROW_BYTES = 40;
