@@ -40,8 +40,8 @@ firmware-combo/test_host/run.sh                                                 
 | Line | ESP32 | Resistors |
 |---|---|---|
 | **Printer lead** (same as `firmware/`, proven on the bench) | | |
-| plug pin 5, printer clock | GPIO 18 | 10k in series (1k to 10k; 10k tested). Pin is open drain |
-| plug pin 3, printer serial in | GPIO 23 | 10k in series (1k to 10k; 10k tested). Pin is open drain |
+| plug pin 5, printer clock | GPIO 16 | 10k in series (1k to 10k; 10k tested). Pin is open drain |
+| plug pin 3, printer serial in | GPIO 25 | 10k in series (1k to 10k; 10k tested). Pin is open drain |
 | plug pin 2, printer serial out | GPIO 19 | 10k in series, and 10k from the cable side of that resistor (node A) up to 3V3. Nothing to ground |
 | plug pin 6, ground | GND | |
 | plug pin 1 (5 V), pin 4, bare shield | nothing | tape off, each on its own |

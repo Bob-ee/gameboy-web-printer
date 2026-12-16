@@ -3,9 +3,9 @@
 // Link-cable wiring (NodeMCU ESP-32S GPIO numbers). Here the Game Boy is the
 // master and this board pretends to be the printer.
 //
-//   Game Boy clock (SCK)       --[22k]--+--> GPIO 18      5 V line: NEEDS THE DIVIDER
+//   Game Boy clock (SCK)       --[22k]--+--> GPIO 16      5 V line: NEEDS THE DIVIDER
 //                                       +--[47k]--> GND
-//   Game Boy serial out (SOUT) --[15k]--+--> GPIO 23      5 V line: NEEDS THE DIVIDER
+//   Game Boy serial out (SOUT) --[15k]--+--> GPIO 25      5 V line: NEEDS THE DIVIDER
 //                                       +--[22k]--> GND
 //   Game Boy serial in (SIN)   <-[4.7k]---- GPIO 19      open drain: we only ever pull it low
 //   Game Boy ground            ------------ GND
@@ -24,8 +24,8 @@
 // fighting if the data wires get swapped.
 // NEVER connect the ESP32's 5V/VIN pin to the cable: the cable's 5 V wire is the
 // Game Boy's own supply. Leave that wire unconnected.
-#define PIN_GB_CLOCK 18      // <- Game Boy clock, through 22k/47k divider
-#define PIN_GB_DATA_IN 23    // <- Game Boy serial out, through 15k/22k divider
+#define PIN_GB_CLOCK 16      // <- Game Boy clock, through 22k/47k divider (was 18; moved away from 19)
+#define PIN_GB_DATA_IN 25    // <- Game Boy serial out, through 15k/22k divider (was 23; other header)
 #define PIN_GB_DATA_OUT 19   // -> Game Boy serial in, through 4.7k, open drain
 
 #define PIN_LED 2  // on-board blue LED

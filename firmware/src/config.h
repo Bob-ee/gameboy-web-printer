@@ -6,8 +6,8 @@
 // are the link plug's; the colours are the one cable it was built with.
 //
 //   pin 6 ground             (red)   ------------------- GND
-//   pin 5 clock              (blue)  ---[10k]----------- GPIO 18   open drain
-//   pin 3 printer serial in  (green) ---[10k]----------- GPIO 23   open drain
+//   pin 5 clock              (blue)  ---[10k]----------- GPIO 16   open drain
+//   pin 3 printer serial in  (green) ---[10k]----------- GPIO 25   open drain
 //   pin 2 printer serial out (brown) ---A---[10k]------- GPIO 19   input
 //                                       A---[10k]------- 3V3       pull-up
 //   pin 1 5 V (white), pin 4 (yellow), bare shield: not connected, tape off.
@@ -21,8 +21,8 @@
 //   wires sit at 4.3 V. Whether plain 3.3 V push-pull would also work was
 //   never isolated, because the reply-line fault masked everything.
 // - Series resistors: 1k to 10k, 10k tested.
-#define PIN_GB_CLOCK 18  // -> printer clock, 10k in series, open drain
-#define PIN_GB_TO_PRINTER 23  // -> printer serial in, 10k in series, open drain
+#define PIN_GB_CLOCK 16  // -> printer clock, 10k in series, open drain (was 18; moved to keep it away from GPIO 19)
+#define PIN_GB_TO_PRINTER 25  // -> printer serial in, 10k in series, open drain (was 23; moved to the other header)
 #define PIN_GB_FROM_PRINTER 19  // <- printer serial out, 10k in series, 10k pull-up to 3V3 on the cable side
 
 #define PIN_LED 2  // on-board blue LED: flashes when a job arrives, on while printing

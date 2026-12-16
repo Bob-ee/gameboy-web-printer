@@ -18,25 +18,25 @@ BAND = {'black': (24, 24, 24), 'brown': (125, 72, 30), 'red': (212, 40, 40), 'or
         'yellow': (245, 210, 30), 'green': (40, 150, 60), 'violet': (140, 70, 190), 'gold': (200, 165, 60)}
 BANDS = {'4.7k': 'yellow violet red', '10k': 'brown black orange', '15k': 'brown green orange',
          '22k': 'red red orange', '47k': 'yellow violet orange'}
-ROWS = ['EN', '3V3', 'GPIO 19', 'GPIO 18', 'GPIO 23', 'GND']
 BX0, BX1 = 30, 220            # cable plug block
 RX, NJ = 880, 715             # inline resistors; the three-way joint
 EX0, EX1 = 1050, 1470         # ESP32 block
 
-PIN_NOTE = ('Find each pin by the label printed on the board, not by its position. GPIO 18 may be printed '
-            '"18" or "D18". 3V3 may be printed "3V3" or "3.3V". Any pin marked GND will do for ground.')
+def pin_note(n):
+    return ('Find each pin by the label printed on the board, not by its position. GPIO %s may be printed '
+            '"%s" or "D%s". 3V3 may be printed "3V3" or "3.3V". Any pin marked GND will do for ground.' % (n, n, n))
 
 PRINTER = dict(
     out=os.path.join(HERE, 'wiring-printer.png'), title='Printer side', plug='PRINTER',
     parts=[('10k', 5)],
     # color, job, inline resistor, pin
-    wires=[('BROWN', "printer's serial out", '10k', 'GPIO 19'), ('BLUE', 'clock', '10k', 'GPIO 18'),
-           ('GREEN', "printer's serial in", '10k', 'GPIO 23'), ('RED', 'ground (direct, no resistor)', None, 'GND')],
-    board=[('EN', '3V3', '10k')], pullup='10k', power='Powered by USB', warning=None,
-    steps=['On the board: solder a 10k between EN and 3V3.',
-           'Strip and tin blue, green, brown and red. Trim white, yellow and the bare shield short and tape each one off.',
+    rows=['3V3', 'GPIO 19', 'GPIO 16', 'GPIO 25', 'GND'], note_pin='16',
+    wires=[('BROWN', "printer's serial out", '10k', 'GPIO 19'), ('BLUE', 'clock', '10k', 'GPIO 16'),
+           ('GREEN', "printer's serial in", '10k', 'GPIO 25'), ('RED', 'ground (direct, no resistor)', None, 'GND')],
+    board=[], pullup='10k', power='Powered by USB', warning=None,
+    steps=['Strip and tin blue, green, brown and red. Trim white, yellow and the bare shield short and tape each one off.',
            'Slide heat shrink onto blue, green and brown BEFORE you solder them.',
-           'Blue wire, 10k, GPIO 18. Green wire, 10k, GPIO 23.',
+           'Blue wire, 10k, GPIO 16. Green wire, 10k, GPIO 25 (on the other side of the board, with 3V3).',
            '3-way joint: twist the brown wire and one leg each of two 10k together, solder. One 10k goes on to GPIO 19, the other to 3V3.',
            'Red wire straight to GND. Shrink the heat shrink over every resistor and joint.',
            'Zip-tie or hot-glue the cable jacket to the board so the joints take no pull.'],
@@ -45,23 +45,24 @@ PRINTER = dict(
 
 GAMEBOY = dict(
     out=os.path.join(HERE, '..', 'firmware-gb', 'wiring-gameboy.png'), title='Game Boy side', plug='GAME BOY',
-    parts=[('4.7k', 1), ('10k', 1), ('15k', 1), ('22k', 2), ('47k', 1)],
-    wires=[('BROWN', "Game Boy's serial in", '4.7k', 'GPIO 19'), ('BLUE', 'clock', '22k', 'GPIO 18'),
-           ('GREEN', "Game Boy's serial out", '15k', 'GPIO 23'), ('RED', 'ground (direct, no resistor)', None, 'GND')],
-    board=[('EN', '3V3', '10k'), ('GPIO 18', 'GND', '47k'), ('GPIO 23', 'GND', '22k')], pullup=None,
+    parts=[('4.7k', 1), ('15k', 1), ('22k', 2), ('47k', 1)],
+    rows=['GPIO 19', 'GPIO 16', 'GPIO 25', 'GND'], note_pin='16',
+    wires=[('BROWN', "Game Boy's serial in", '4.7k', 'GPIO 19'), ('BLUE', 'clock', '22k', 'GPIO 16'),
+           ('GREEN', "Game Boy's serial out", '15k', 'GPIO 25'), ('RED', 'ground (direct, no resistor)', None, 'GND')],
+    board=[('GPIO 16', 'GND', '47k'), ('GPIO 25', 'GND', '22k')], pullup=None,
     power='Power: not shown', warning=(
         "5 V! The cable side of each inline resistor carries the Game Boy's 5 V. If it touches an ESP32 pin "
         'directly it can damage the pin. Cover every inline resistor and both its joints with heat shrink.'),
-    steps=['On the board: solder 10k between EN and 3V3, 47k between GPIO 18 and GND, 22k between GPIO 23 and GND.',
+    steps=['On the board: solder 47k between GPIO 16 and GND, 22k between GPIO 25 and GND.',
            'Strip and tin blue, green, brown and red. Trim white, yellow and the bare shield short and tape each one off.',
            'Slide heat shrink onto blue, green and brown BEFORE you solder them.',
-           'Blue wire, 22k, GPIO 18. Green wire, 15k, GPIO 23. Brown wire, 4.7k, GPIO 19.',
+           'Blue wire, 22k, GPIO 16. Green wire, 15k, GPIO 25. Brown wire, 4.7k, GPIO 19.',
            'Red wire straight to GND.',
            'Shrink the heat shrink over each inline resistor and both its joints. No bare metal on the cable side.',
            'Zip-tie or hot-glue the cable jacket to the board so the joints take no pull.'],
     checks=['Game Boy switched on, ESP32 powered, meter black probe on GND:',
-            '     GPIO 18 reads about 2.7 V',
-            '     GPIO 23 reads 0 V',
+            '     GPIO 16 reads about 2.7 V',
+            '     GPIO 25 reads 0 V',
             'Then make one print from the Game Boy Camera.'])
 
 
@@ -143,11 +144,15 @@ def board_resistor(dr, xc, yc, val, vertical=False):
 
 def diagram(dr, top, s):
     fl, fj, fp = font(30, True), font(28), font(32, True)
-    y = box(dr, BX0, top, 1010, PIN_NOTE, font(27), (236, 240, 247), C_PCB)
+    y = box(dr, BX0, top, 1010, pin_note(s['note_pin']), font(27), (236, 240, 247), C_PCB)
     # pin rows
-    p = {'EN': top + 120, '3V3': top + 270}
+    rows = s['rows']
+    p = {'EN': top + 120, '3V3': top + 270} if 'EN' in rows else {'3V3': y + 90}
     p['GPIO 19'] = max(p['3V3'] + 150, y + 210)
-    for a, b in zip(ROWS[2:], ROWS[3:]):
+    if '3V3' not in rows:
+        p = {'GPIO 19': y + 90}
+    after = rows[rows.index('GPIO 19'):]
+    for a, b in zip(after, after[1:]):
         p[b] = p[a] + (240 if (a == 'GPIO 19' and s['pullup']) else 150)
     # ESP32 block
     dr.rounded_rectangle([EX0, top, EX1, p['GND'] + 110], 18, fill=(225, 233, 245), outline=C_PCB, width=5)
