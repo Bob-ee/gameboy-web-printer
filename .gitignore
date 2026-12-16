@@ -20,4 +20,3 @@ firmware-combo/src/secrets.h
 
 __pycache__/
 enclosure/review/*.npy
-# Bambu project is added once it is finished

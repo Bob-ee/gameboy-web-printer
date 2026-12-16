@@ -55,7 +55,7 @@ const RETRY_WAIT_MS = process.env.RETRY_WAIT_MS === undefined ? 20000 : Number(p
 
 // People who asked for the photo download: name and phone number, one line each. Never served over the web.
 const GUESTS_FILE = process.env.GUESTS_FILE || path.join(__dirname, 'guests.csv');
-const ZIP_NAME = (process.env.ZIP_NAME || 'whiteley-xmas-26').replace(/[^\w.-]/g, '-'); // download is <ZIP_NAME>.zip
+const ZIP_NAME = (process.env.ZIP_NAME || 'party-photos').replace(/[^\w.-]/g, '-'); // download is <ZIP_NAME>.zip
 const zipTokens = new Map(); // token -> expiry time
 const ZIP_TOKEN_MS = 60 * 60 * 1000;
 

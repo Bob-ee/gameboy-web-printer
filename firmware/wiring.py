@@ -28,7 +28,7 @@ def pin_note(n):
 
 PRINTER = dict(
     out=os.path.join(HERE, 'wiring-printer.png'), title='Printer side', plug='PRINTER',
-    parts=[('10k', 5)],
+    parts=[('10k', 4)],
     # color, job, inline resistor, pin
     rows=['3V3', 'GPIO 19', 'GPIO 16', 'GPIO 25', 'GND'], note_pin='16',
     wires=[('BROWN', "printer's serial out", '10k', 'GPIO 19'), ('BLUE', 'clock', '10k', 'GPIO 16'),

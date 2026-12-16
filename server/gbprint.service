@@ -7,10 +7,11 @@ StartLimitBurst=5
 
 [Service]
 Type=simple
-User=bobbywhiteley
-Group=bobbywhiteley
-WorkingDirectory=/home/bobbywhiteley/gbprint
-EnvironmentFile=/home/bobbywhiteley/gbprint/.env
+# Change the user and the two paths to match your Pi.
+User=pi
+Group=pi
+WorkingDirectory=/home/pi/gbprint
+EnvironmentFile=/home/pi/gbprint/.env
 ExecStart=/usr/bin/node server.js
 Restart=always
 RestartSec=10

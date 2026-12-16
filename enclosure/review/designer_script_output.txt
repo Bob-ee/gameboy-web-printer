@@ -1,6 +1,6 @@
-/Users/bobbywhiteley/Documents/Claude/Projects/gameBoyPrinter/enclosure/backpack_v3.py:440: RuntimeWarning: All-NaN slice encountered
+enclosure/backpack_v3.py:440: RuntimeWarning: All-NaN slice encountered
   return np.nanmin(lo, axis=(1, 3)), np.nanmax(hi, axis=(1, 3))
-/Users/bobbywhiteley/Documents/Claude/Projects/gameBoyPrinter/enclosure/backpack_v3.py:694: RuntimeWarning: All-NaN slice encountered
+enclosure/backpack_v3.py:694: RuntimeWarning: All-NaN slice encountered
   return np.nanmax(Aa[:, ci(x - 1.0):ci(x + 1.0) + 1], axis=1)
 parts:
   backpack3-body.stl: [42.5 34.8 81.7] mm as printed, watertight, one solid, 22.2 cm3 (~25 g)
