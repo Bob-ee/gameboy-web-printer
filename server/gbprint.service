@@ -7,6 +7,7 @@ StartLimitBurst=5
 
 [Service]
 Type=simple
+# Change the user and the two paths to match your Pi.
 User=pi
 Group=pi
 WorkingDirectory=/home/pi/gbprint

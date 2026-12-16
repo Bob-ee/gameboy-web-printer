@@ -1,188 +1,239 @@
-# Game Boy Printer over wifi
+# Game Boy Printer over WiFi
 
-Phones print to a real Game Boy Printer. Guests scan a QR code, pick a photo on a
-web page, and it comes out of the printer.
+I put a real Game Boy Printer on WiFi for our Christmas party. Guests scan a QR code, pick a photo on their
+phone, and it rolls out of a 1998 thermal printer. A Game Boy Color with a Game Boy Camera
+prints to the same printer over WiFi too, through a little 3D-printed backpack on the back of the console.
+Every print also pops up on the TV.
+
+All of it runs on real hardware now. Here's how it fits together and how to build your own.
+
+<img src="enclosure/backpack4-closed-link.png" width="420" alt="Render of the backpack on the back of a Game Boy Color">
+
+## How it works
 
 ```
-phone ──https──> relay on the Raspberry Pi <──http long-poll── ESP32 ──link cable──> printer
+Game Boy + Camera ──link cable──> ESP32 in the backpack ──wifi──┐
+                                                                 v
+phones ──https──> relay on a Raspberry Pi (web page, print queue, gallery) ──> party wall on the TV
+                                                                 │
+                                 ESP32 on the printer <──wifi────┘
+                                        │ link cable
+                                        v
+                                 Game Boy Printer
 ```
 
-- `server/` — the relay: phone web page, print queue, photo conversion. Runs on the Pi.
-- `firmware/` — ESP32 (NodeMCU ESP-32S) bridge that pulls jobs and drives the printer.
+There are two ESP32 boards and one cut-in-half link cable.
 
-## Wiring
+The printer-side board plays the part of a Game Boy. It long-polls the relay for the next job and feeds it
+to the printer over the link cable.
 
-Buzz out the cut link cable with a multimeter first; wire colors are not standard.
+The Game Boy-side board does the opposite and pretends to be a printer. When you hit print in the Game Boy
+Camera, it answers the Game Boy the way a real printer would, collects the picture and uploads it to the relay.
+So a Game Boy picture goes Game Boy, relay, printer, which means it waits its turn in the same line as the
+phone photos and lands in the gallery with everything else.
+
+The relay is a small Node server on a Raspberry Pi. It serves the guest page, converts photos into Game Boy
+tile data (160 px wide, 4 shades), keeps the queue on disk and talks to both boards.
+
+## What guests get
+
+- A phone page behind a party code. Take a photo or pick one, then crop it, pick a dither style (Smooth, Game
+  Boy Camera, Flat, Negative), set the darkness, and add frames, props and text before printing. A photo can
+  also go out 2, 3 or 4 strips wide, to tape together as a poster.
+- A photo booth mode: four shots with a countdown, printed as one strip.
+- A gallery of everything printed that night, with "Print it again".
+- A zip download of all the photos at the end, behind a name and phone number form.
+- An iPhone share sheet shortcut, so you can print straight from Photos (setup is below).
+
+The frames, props and wording are Christmas themed because that's what I built it for. They live in
+`server/public/index.html`.
+
+For me as the host there's a second code that opens a host panel. From there I can pause printing, print a
+test page, clear the queue, remove photos, and see how both boards are doing (WiFi signal, uptime, printer
+status, recent events). It also has a demo printer switch that fakes printing when no board is connected,
+which is how I tested the page without burning paper.
+
+The party wall at `/wall` is meant for a TV or an iPad. The newest print feeds out of a drawing of the
+printer, recent prints fill a grid and the older ones take turns, and there's a QR code on screen so people
+can join.
+
+## What you need
+
+- Game Boy Printer and thermal paper
+- Game Boy Color and a Game Boy Camera (the Game Boy side has only been tested on a GBC)
+- One Game Boy link cable. It gets cut in half, one half per board.
+- 2x NodeMCU ESP-32S dev boards (38-pin, the narrow version with pin rows 0.9 in apart)
+- Resistors. Printer side: four 10k. Game Boy side: 4.7k, 15k, two 22k, 47k.
+- Heat shrink, a multimeter, a soldering iron
+- A Raspberry Pi (I used a Pi 5) with Node 18 or newer
+- For the backpack: a Ryobi USB Lithium 2.0 Ah battery (FVB02), a 305 mm USB-C to USB-C cable, velcro, and
+  a 3D printer
+- A USB wall adapter for the printer-side board
+
+## Building it
+
+### 1. Cut and buzz out the link cable
+
+Cut the link cable in the middle and check every wire with a multimeter before soldering anything. Wire colors
+are not standard between cables, and the two halves are **not** interchangeable: a link cable swaps the two
+data wires from one end to the other, so green and brown do different jobs on each half. The soldering sheets
+call out which half is which.
+
+### 2. Printer side
+
+Soldering sheet: [firmware/wiring-printer.png](firmware/wiring-printer.png)
 
 | Printer line | Plug pin | ESP32 | Notes |
 |---|---|---|---|
 | Ground | 6 | GND | connect first |
-| Clock | 5 | GPIO 16 | series resistor, 1k to 10k (10k tested) |
-| Printer serial in | 3 | GPIO 25 | series resistor, 1k to 10k (10k tested) |
-| Printer serial out | 2 | GPIO 19 | 10k in series, plus a 10k pull-up from the cable side to 3V3. No resistor to ground: the printer only pulls this line low, and a pull-down hides every reply |
-| 5V (pin 1), pin 4, shield | | nothing | tape off individually |
+| Clock | 5 | GPIO 16 | 10k in series (anything from 1k to 10k works, 10k is what I tested) |
+| Printer serial in | 3 | GPIO 25 | 10k in series (same range) |
+| Printer serial out | 2 | GPIO 19 | 10k in series, plus a 10k pull-up from the cable side to 3V3. No resistor to ground |
+| 5V (pin 1), pin 4, shield | | nothing | tape off each one |
 
-The firmware drives clock and data low only (open drain); the printer's own pull-ups make the highs.
-Diagram: `firmware/wiring-printer.png`. Serial keys: `s` status, `t` test print, `d` raw reply bytes.
+The firmware only ever pulls clock and data low (open drain) and the printer's own pull-ups make the highs.
+The printer also only pulls its serial out low, which is why that line needs the pull-up. A pull-down there hides
+every reply and makes the printer look dead.
 
-Never connect the ESP32's 5V/VIN pin to the cable. Pins are set in `firmware/src/config.h`.
+### 3. Game Boy side
 
-## Firmware
+Soldering sheet: [firmware-gb/wiring-gameboy.png](firmware-gb/wiring-gameboy.png)
+
+| Game Boy line | ESP32 | Resistors |
+|---|---|---|
+| Clock (blue on my cable) | GPIO 16 | 22k in series, 47k from GPIO 16 to GND |
+| Game Boy serial out (green) | GPIO 25 | 15k in series, 22k from GPIO 25 to GND |
+| Game Boy serial in (brown) | GPIO 19 | 4.7k in series, open drain |
+| Ground (red) | GND | direct |
+| 5V wire, spares, shield | nothing | tape off each one |
+
+The Game Boy's lines are 5 V, so the two inputs go through dividers. The values came from measuring a real
+Game Boy Color: the clock is only held high by a weak pull-up inside the console, so a heavier divider drags it
+down to the ESP32's switching point. With 22k/47k it sits around 2.7 V idle. The full reasoning is in
+[firmware-gb/src/config.h](firmware-gb/src/config.h).
+
+On both boards: **never connect the ESP32's 5V/VIN pin to the cable.** On the Game Boy side the cable's 5 V wire
+is the console's own supply.
+
+### 4. Flash the firmware
+
+Both boards use PlatformIO. I keep PlatformIO in a venv inside the repo, which is what these commands assume.
 
 ```sh
-cp firmware/src/secrets.example.h firmware/src/secrets.h   # then fill in wifi + keys
-PLATFORMIO_CORE_DIR="$PWD/.pio-core" .venv/bin/pio run -d firmware -t upload
-PLATFORMIO_CORE_DIR="$PWD/.pio-core" .venv/bin/pio device monitor -d firmware
+cp firmware/src/secrets.example.h firmware/src/secrets.h        # WiFi, relay address, DEVICE_KEY
+cp firmware-gb/src/secrets.example.h firmware-gb/src/secrets.h
+
+PLATFORMIO_CORE_DIR="$PWD/.pio-core" .venv/bin/pio run -d firmware -t upload      # printer side
+PLATFORMIO_CORE_DIR="$PWD/.pio-core" .venv/bin/pio run -d firmware-gb -t upload   # Game Boy side
+PLATFORMIO_CORE_DIR="$PWD/.pio-core" .venv/bin/pio device monitor -d firmware     # 115200 baud
 ```
 
-In the serial monitor: `s` asks the printer for its status (a wiring check that
-prints nothing), `t` prints a test pattern. If `s` gets no answer, swap the two data wires.
+Right after a flash my boards restart a bunch of times and then settle down, so give them a few seconds.
+If a board sits silent, boot-loops, or only flashes with BOOT held, look at the EN line first. My first board
+needed a 10k from EN to 3V3. My current boards hold EN up on their own, so it's not on the sheets.
 
-## Relay
+Pins are set in each `src/config.h`.
+
+For bench checks, the printer side has these serial keys: `s` asks the printer for its status (a wiring
+check that prints nothing), `t` prints a test pattern, `d` shows the raw reply bytes at five clock speeds. If `s` gets no answer,
+swap the two data wires.
+
+Game Boy side keys: `i` shows state and raw edge counts on all three wires, `l` turns on a per-packet log, `t`
+sends a test picture to the relay with no Game Boy attached, `s` releases the reply line so you can watch it,
+`r` retries a stuck upload. With the Game Boy on, GPIO 16 should read about 2.7 V and GPIO 25 should read 0 V.
+
+The Game Boy side's protocol code has a host test that runs on a computer, no board needed:
+`firmware-gb/test_host/run.sh`.
+
+### 5. Print the cases
+
+The Game Boy-side backpack: open [enclosure/backpack4.3mf](enclosure/backpack4.3mf) in Bambu Studio and slice.
+No supports. I printed mine in PLA. It prints three battery end covers (A, B, C) of slightly different
+thickness. Use whichever locks with the least play; B was the one for me. The body goes on the console with
+velcro, the lid slides on two dovetail rails and clicks over a post, and the battery cover is a bayonet.
+
+The build sheet, print settings and assembly steps are the v4 half of
+[enclosure/BACKPACK_V3.md](enclosure/BACKPACK_V3.md). The underside of the body is cut from a 3D scan of a real
+Game Boy Color, so it hugs the back of the console. All the design notes and older versions are in
+[enclosure/README.md](enclosure/README.md).
+
+![How the backpack opens](enclosure/backpack4-open.png)
+
+The printer side gets a simple two-part box with a snap lid and a flat bottom for foam tape or velcro, so it sticks to
+the printer and opens without coming off. STL, STEP and 3MF files are in
+[enclosure/printer-case/](enclosure/printer-case/).
+
+## Setting up the relay
 
 ```sh
 cd server && npm install
-cp .env.example .env      # set GUEST_KEY and DEVICE_KEY
+cp .env.example .env      # set GUEST_KEY, DEVICE_KEY, and HOST_KEY if you want host mode
 npm start
 ```
 
-Guests open `https://<host>/?k=<GUEST_KEY>`. `gbprint.service` is the systemd unit for the Pi.
-Waiting prints are kept on disk in `server/queue/`, so they survive a restart of the relay or the ESP32.
-A failed print goes back to the front of the line and is retried every 20 s, up to 5 tries (`MAX_TRIES`, `RETRY_WAIT_MS`);
-a printer that does not answer at all does not use up tries. Tapping a photo in the gallery offers "Print it again".
-Flashing this board needs the BOOT button held, and it resets repeatedly while a serial monitor is attached.
+Generate the keys with `openssl rand -hex 12`. `DEVICE_KEY` has to match what you put in both boards'
+`secrets.h`. Guests open `https://<host>/?k=<GUEST_KEY>`, and the party wall is `https://<host>/wall`.
 
-`/device/*` is for the ESP32 only and refuses anything that arrives through the Cloudflare tunnel.
+On the Pi I run it as a systemd service, [server/gbprint.service](server/gbprint.service) (edit the user and
+paths), and put it on the internet through a Cloudflare tunnel. The boards
+talk to the relay over the LAN. Everything under `/device/*` is for the boards only and refuses any request that
+comes in through the tunnel.
 
-## iPhone share sheet ("AirDrop-style")
+Waiting prints are kept on disk in `server/queue/`, so they survive a restart of the relay or either board. A
+failed print goes back to the front of the line and is retried every 20 s, up to 5 tries (`MAX_TRIES`,
+`RETRY_WAIT_MS`). A printer that doesn't answer at all doesn't use up tries. Other settings are in
+[server/.env.example](server/.env.example).
 
-Create a Shortcut with "Show in Share Sheet" enabled, accepting images:
+### iPhone share sheet
+
+Make a Shortcut with "Show in Share Sheet" turned on, accepting images:
 
 1. **Convert Image** to JPEG.
-2. **Get Contents of URL**: `https://<host>/api/share?k=<GUEST_KEY>`, method POST,
-   request body **File**, file = the converted image.
+2. **Get Contents of URL**: `https://<host>/api/share?k=<GUEST_KEY>`, method POST, request body **File**, file =
+   the converted image.
 
-Then Photos → Share → your shortcut prints the photo.
+Then Photos, Share, your shortcut, and it prints.
 
-## Measured parts (for the Game Boy-side enclosure)
+## Status
 
-Calipered by the owner, 2026-12-03:
+Working on real hardware:
 
-- **Battery, Ryobi USB Lithium 2.0 Ah (FVB02):** round, 77.9 mm long, 24.5 mm diameter. USB-C port outputs 5 V and runs the ESP32.
-- **ESP32, NodeMCU ESP-32S:** board 48.4 x 25.9 mm; header pins 24 mm outside to outside (the narrow 0.9 in row-spacing variant).
+- Printer side: `firmware/` on its board, printing from the web page and from the Game Boy
+- Game Boy side: `firmware-gb/` in the v4 backpack on a Game Boy Color with a Game Boy Camera
+- The relay on the Pi, with the guest page, host mode, photo booth and party wall
 
-- **Battery USB-C port:** on the side wall of the cylinder (not the end face), centre about 4.4 mm from the top end. Confirmed by the owner.
-- **ESP32 overall:** 50 mm from the tip of its USB connector to the far end of the board (connector overhangs about 1.6 mm); 12.8 mm high including pins.
+Not tested on hardware:
 
-Design constraints from the owner:
+- [firmware-combo/](firmware-combo/) runs both jobs on one ESP32 with both cable halves on the same board.
+  It compiles and passes its host tests but has never been flashed. Its Game Boy side was written before I
+  measured the real link port, so it uses different pins and resistor values than the proven `firmware-gb/`.
+  Read its README before you build one.
+- [pcb/carrier/](pcb/carrier/) is a small carrier board that replaces the hand-soldered resistors. One
+  board works for either side depending on which resistors you fit. I never ordered it, and it's routed for
+  the old pins (clock 18, data 23), so you'd have to change `config.h` back.
 
-- The ESP32's connector is USB-C. Power cable is an ordinary 18 in (about 46 cm) USB-C to USB-C cable with straight plugs; no special cables.
-- Leave room for the plugs at both ends, and include a compartment inside the case to stow the cable slack.
-- The cut Game Boy link cable will be trimmed to whatever length the case needs.
+## What's in here
 
-## Fit-test prints
+| Folder | What it is |
+|---|---|
+| [server/](server/) | Node relay, guest page (`public/index.html`), party wall (`public/wall.html`) |
+| [firmware/](firmware/) | Printer-side ESP32: drives the real printer |
+| [firmware-gb/](firmware-gb/) | Game Boy-side ESP32: pretends to be a printer |
+| [firmware-combo/](firmware-combo/) | Both jobs on one board (untested) |
+| [enclosure/](enclosure/) | Backpack v1 to v4 scripts, STLs, 3MF, renders, and the printer-side case |
+| [pcb/carrier/](pcb/carrier/) | KiCad carrier board and gerbers (never ordered) |
 
-`enclosure/fit_tests.py` writes three small test pieces to `enclosure/stl/` (run with `.venv/bin/python enclosure/fit_tests.py`):
-a battery ring gauge (1/2/3 nubs = 0.3/0.5/0.8 mm clearance), an ESP32 tray, and a clip that snaps round the
-Game Boy Color just below the volume wheel. Print all three flat as exported, no supports.
+## Credits
 
-## Game Boy Color geometry (from reference files)
+- The printer protocol came from the [Pan Docs Game Boy Printer page](https://gbdev.io/pandocs/Gameboy_Printer.html)
+  and [Shonumi's write-up on the Game Boy Printer](https://shonumi.github.io/articles/art2.html).
+- The backpack's underside is shaped from [Game Boy Color](https://sketchfab.com/3d-models/game-boy-color-03c6fe28d45244d2acd55486e3cfee19)
+  by [Wikiti](https://sketchfab.com/wikiti) on Sketchfab, a 3D scan licensed
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The height map (`enclosure/gbc-back-heightmap*.npy`)
+  and the renders that show the console are made from that scan and stay under CC BY 4.0. The scan itself isn't
+  in this repo. Early on I also used the STLs from a Game Boy Color snap-lock carrying case as a rough reference
+  for the back's shape. Those aren't in here either.
 
-Sources in `reference/`: `gbc-scan/` is a laser scan of the front and back shells (OBJ, millimetres, battery door not included);
-`gbc-case-stls/` is a third-party carrying box whose floor follows the back contour. Rendered views: `gbc-back-outside-view.png`, `gbc-side-views.png`.
+## License
 
-Read off the scan (distances measured down from the top edge of the console):
-
-- Outline 78.6 x 133.5 mm. Back shell stands 20.7 mm off the shell seam at its thickest; front shell 10.2 mm.
-- 0-24 mm: cartridge well (the Game Boy Camera lives here). Slot gap at about 22-26 mm.
-- 28-60 mm: flat back, 15.5 mm off the seam.
-- 62-110 mm: battery compartment. Its side rails stand 18-20.7 mm off the seam, so the hump is roughly 2.5-5 mm proud of the flat back. The carrying box puts the door's peak about 45 mm above the bottom edge and 4.6 mm proud.
-- 110-133 mm: bottom edge rounding off; battery door latch at about 110-117 mm.
-- Side notch in the back shell at about 28-40 mm on one side: probably the link port (not yet confirmed against a real console).
-
-## Backpack enclosure
-
-`enclosure/backpack.py` (run with `.venv/bin/python enclosure/backpack.py`) writes `enclosure/stl/backpack-body.stl` and
-`backpack-lid.stl`, checks clearances against stand-in solids, and renders `enclosure/backpack-preview-{top,under,sections}.png`.
-
-- Layout: battery and ESP32 both lie lengthwise down the console's back, side by side (battery on the power-switch side,
-  electronics bay on the link-port side). The ESP32 plus a straight USB-C plug is about 80 mm long before the cable can bend,
-  which is wider than the console, so it cannot lie across it.
-- Size 78.6 x 100.1 x 31.5 mm, covering 27.5-127.6 mm down from the console's top. With 3 mm of velcro it stands 34.5 mm off the back.
-- Velcro goes on the 78.6 x 32.5 mm pad at the top of the underside; the rest of the underside is stepped up 3.5 mm to clear the battery hump.
-- Battery slides in from the bottom end, port end last; its last 15 mm stays bare. Turn it so the port faces into the bay. Push it out through the 18 mm hole at the top end.
-- Both USB-C plugs sit at the bottom of the bay; the cable slack coils round the bay above the board. Link cable threads through the 4.8 mm hole
-  in the side wall near the link port; put a zip tie on it inside as a stop, and tie it to the slotted rib in the wiring bay.
-- Print the body standing on its top end and the lid outer face down, both as exported, no supports. Lid takes two M3 x 8 screws into 2.6 mm pilot holes.
-- To reach the console's own AA batteries, peel the backpack off the velcro.
-
-## Fit check against the scan (2026-12-03)
-
-`enclosure/fitcheck*.py` level the back-shell scan on its seam plane, resample it on a 0.5 mm grid in `backpack.py`'s frame and place the
-current STLs on it. Outputs: `enclosure/gbc-back-heightmap.npy` (+ `.json` note, `-source.npy`: 1 = measured, 2 = estimated battery door),
-`enclosure/fitcheck-back-heightmap.png`, `fitcheck-gap-map.png`, `fitcheck-silhouettes.png`. Run order is in the docstring of `fitcheck.py`.
-These figures replace the rough ones under "Game Boy Color geometry" (Y = mm down from the top edge, X = mm from the centreline):
-
-- Flat back is 15.0 mm off the seam (not 15.5), flat to +-0.1 mm over X -32.5..+32, Y 26.5..60, apart from two label recesses
-  (25 x 5 mm, 0.15 deep, at Y 33-38; 57 mm wide, 0.2-0.3 deep, from Y 45 to 71). Usable flat is about 65 x 33 mm, not the full 78 mm width.
-- Sides: the surface starts to fall 6.5 mm in from each edge; down 1 mm at 4.8 mm in, 3 mm at 2.8 mm in. Body width is 77.9 mm here
-  (78.6 is only across the grip ribs beside the cartridge well).
-- Hump is a smooth swell, not a step: rise starts at Y 59, +0.3 at Y 62-64, +1 at 67.5, crest +4.3 (19.3 off the seam) at Y 91, back to
-  flat level at Y 116. Flat across the width between X +-31, same shoulder roll-off as the flat zone.
-- Battery door (not in the scan, estimated): 60 x 37-40 mm, X -30..+30, Y 73..110 at the sides and 113 in the middle, latch scoop below
-  it to Y 118. Assumed flush with the shell either side; the carrying box suggests it could be up to 0.3 mm prouder.
-- Screw pockets 6 x 5 mm, 5-9 mm deep, at Y 56.5-61.5, |X| 30.5-36.5 (under the corners of the current pad). Cartridge slot Y 21.5-26.5.
-- Side openings: link port Y 28-38.5 and volume wheel Y 43.5-52 on the +X side, power switch Y 29.5-43 on the -X side (confirmed
-  against the front shell's D-pad side).
-- Current backpack: no interference; smallest gap 2.2 mm on the hump crest. 2150 of the 2420 mm2 pad face (89%) sits within 0.5 mm of
-  the 3 mm velcro gap; the outer 6.5 mm on each side hangs over the rounded shoulders. Overall thickness with the console 57.1 mm.
-
-## Backpack v2 (2026-12-03): battery bar on the flat zone, thin shelf below
-
-`enclosure/backpack_v2.py` (run with `.venv/bin/python enclosure/backpack_v2.py`; pictures come from `backpack_v2_images.py`, which it calls)
-replaces the first backpack. It is built and checked against `gbc-back-heightmap.npy`, not against boxes. It writes
-`enclosure/stl/backpack2-body.stl`, `backpack2-lid.stl`, `backpack2-feel-test.stl` and `enclosure/backpack2-{views,loaded,gapmap,profile}.png`.
-**Print `backpack2-feel-test.stl` first** and hold it on the console before printing the real parts: comfort has only been checked in numbers and renders.
-
-- Layout: the battery lies crosswise in a round bar (27.2 mm across) over the flat zone, axis 44.3 mm from the top edge, directly over the velcro.
-  The ESP32 lies flat, pins down, crosswise in a shelf just below the bar, tilted 7 degrees so it follows the hump with a 1.5-5 mm gap.
-  Nothing below 100.5 mm from the top edge. Overall 79.9 wide x 73.1 long x 33.1 high.
-- Link-port side is the cable side: battery port end, both USB-C plugs, the cable spool, the splice hood and the link cable are all there.
-  The power-switch side and the middle have only the bar and the flat lid.
-- Battery: slides in from the link-port side until it meets the stop; push it out with a finger through the 16 mm hole at the other end.
-  Its end stands 2 mm past the console edge. The USB-C port is on the battery's side wall; turn the battery so the port looks down the
-  console and 24 degrees up from the back. The plug sits in the slot in the collar, which keeps the port lined up. It has to rise because
-  it crosses over the ESP32's plug: tip of the plug is about 60-64 mm from the console front (the worst point of the design).
-- USB cable: ESP32 plug lies in the open bay at the link-port end of the shelf (a 30 mm plug ends 4 mm past the console edge), the cable
-  loops outside the edge up to the bar, three turns in the groove beside the collar (it passes under the bar through a channel, so the
-  velcro must not cover x 13.6-29), then to the battery plug. One turn has to cross the others because both ends leave on the same side.
-- Lid slides in from the link-port side along two tongues (friction only, no screws). Its hood covers the ESP32 plug and holds the splice
-  (15 x 25 x 10 mm above the plug); wires reach the board through the notch in the pocket's end wall. Tie the link cable down with a
-  zip tie through the two slots in the bay floor.
-- Thickness with the console (first design: 57.1 everywhere from 27.5 to 127.6): bar 54.3; wound cable 57.8 (15 mm band); shelf 42-46 at the
-  centre and on the power-switch side (about 18 mm above the console); hood 55-57 on the link side (x 13-30); bare console (24.5 and less)
-  below 100.5.
-- Velcro: about 1630 mm2 of pad faces the flat zone (1770 mm2 within 0.5 mm of the 3 mm gap), from the power-switch edge to x 13.6 plus a
-  strip to the link side. Loaded centre of mass (assumed: battery 90 g, board 10 g, cable 25 g, print 30 g) is at x +3, y 51: over the pad,
-  10 mm towards the link side of its centroid and 9 mm inside its lower edge.
-- Not on velcro: the shelf (61-100 mm). It is part of the same rigid body, 1.5 mm off the hump at the closest point; stick a 1.5-2 mm felt
-  dot in each of the two dimples underneath so it cannot rock when pressed.
-- AA door: the shelf covers its upper 27 mm, so peel the pack off to change the AAs.
-- Printing: body and lid both stand on their power-switch end, as exported, no supports (one 27 mm bridge over the board pocket's end wall).
-  The STL export mirrors the model once because the design frame is left-handed (x right, y down, z towards the viewer). `backpack.py` (v1)
-  exports without that mirror, so its STLs are probably mirror images; check before ever printing them.
-- Hardware: velcro, two felt dots, one or two small zip ties. No screws.
-
-## Backpack v3 (2026-12-03): compact pod, contoured underside, hard-wired pigtail
-
-`enclosure/backpack_v3.py` (run with `.venv/bin/python enclosure/backpack_v3.py`; pictures come from `backpack_v3_images.py`)
-replaces v2. **Build sheet, bench test and the list of what is still unverified: `enclosure/BACKPACK_V3.md`.**
-It writes `enclosure/stl/backpack3-body.stl`, `backpack3-lid.stl`, `backpack3-feel-test.stl` and `enclosure/backpack3-*.png`.
-
-- Battery bar over the flat zone as in v2; the ESP32 now stands on edge against the bar, so the pack ends 70 mm from the top edge
-  (v2: 100.5, v1: 127.6). 54.9 mm thick with the console at most (v1 57.1, v2 54.3 to 57.8).
-- One USB-C plug: a cut cable soldered to the board with 5.1 k from CC to ground. Test this on the bench before printing.
-- The underside is cut from `gbc-back-heightmap.npy` with 1.8 mm of air (2.3 over the estimated battery door).
-- Two parts, no screws, both printed standing on end as exported (lid and feel test need support under the fin wall only).
-  Do the four pre-print checks in the build sheet, ending with the feel test.
-- Reviewed in `enclosure/BACKPACK_V3_REVIEW.md`; the build sheet and script are the revised design.
+MIT, see [LICENSE](LICENSE).
