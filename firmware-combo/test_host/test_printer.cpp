@@ -18,7 +18,7 @@
 #include "../src/gb_printer.h"
 #include "../src/printer_emu.h"
 
-static const int PIN_CLK = 18, PIN_OUT = 23, PIN_IN = 19;
+static const int PIN_CLK = 16, PIN_OUT = 25, PIN_IN = 19;
 
 static PrinterEmu* emu;
 static BandPool* pool;

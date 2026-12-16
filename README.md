@@ -17,8 +17,8 @@ Buzz out the cut link cable with a multimeter first; wire colors are not standar
 | Printer line | Plug pin | ESP32 | Notes |
 |---|---|---|---|
 | Ground | 6 | GND | connect first |
-| Clock | 5 | GPIO 18 | series resistor, 1k to 10k (10k tested) |
-| Printer serial in | 3 | GPIO 23 | series resistor, 1k to 10k (10k tested) |
+| Clock | 5 | GPIO 16 | series resistor, 1k to 10k (10k tested) |
+| Printer serial in | 3 | GPIO 25 | series resistor, 1k to 10k (10k tested) |
 | Printer serial out | 2 | GPIO 19 | 10k in series, plus a 10k pull-up from the cable side to 3V3. No resistor to ground: the printer only pulls this line low, and a pull-down hides every reply |
 | 5V (pin 1), pin 4, shield | | nothing | tape off individually |
 

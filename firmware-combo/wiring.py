@@ -89,7 +89,7 @@ dr.text((PRX0 + 16, top + 72), 'printer\nlink plug', fill=INK, font=fb)
 dr.text((PRX0 + 16, top + 160), 'circuit proven\non the bench', fill=(40, 120, 60), font=font(23, True))
 
 left_pins = ['GPIO 34', 'GPIO 35', 'GPIO 32', 'GND']
-right_pins = ['GPIO 18', 'GPIO 23', '3V3', 'GPIO 19', 'GND']
+right_pins = ['GPIO 16', 'GPIO 25', '3V3', 'GPIO 19', 'GND']
 for n, y in zip(left_pins, ys[:3] + [YG]):
     pin(EX0, y)
     dr.text((EX0 + 30, y - 18), n, fill=INK, font=fb)
