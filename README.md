@@ -1,126 +1,114 @@
-# Game Boy Printer over WiFi
+# gameboy-web-printer
 
-I put a real Game Boy Printer on WiFi for our Christmas party. Guests scan a QR code, pick a photo on their
-phone, and it rolls out of a 1998 thermal printer. A Game Boy Color with a Game Boy Camera
-prints to the same printer over WiFi too, through a little 3D-printed backpack on the back of the console.
-Every print also pops up on the TV.
+A networked Game Boy Printer, built for a Christmas party. Guests print photos from their phones through a web
+page, and a Game Boy Color with the Game Boy Camera prints to the same printer over WiFi, with no link cable
+between the console and the printer. Two ESP32s handle the link protocol on either end, and a small Node relay
+on a Raspberry Pi sits in the middle and owns the queue.
 
-All of it runs on real hardware now. Here's how it fits together and how to build your own.
+<img src="enclosure/backpack4-closed-link.png" width="420" alt="Backpack on the back of a Game Boy Color">
 
-<img src="enclosure/backpack4-closed-link.png" width="420" alt="Render of the backpack on the back of a Game Boy Color">
-
-## How it works
+## Architecture
 
 ```
-Game Boy + Camera ──link cable──> ESP32 in the backpack ──wifi──┐
-                                                                 v
-phones ──https──> relay on a Raspberry Pi (web page, print queue, gallery) ──> party wall on the TV
-                                                                 │
-                                 ESP32 on the printer <──wifi────┘
-                                        │ link cable
-                                        v
-                                 Game Boy Printer
+Game Boy + Camera --link--> ESP32 (backpack) --wifi--+
+                                                     v
+phones --https--> Node relay on a Pi (queue, image pipeline, gallery) ---> /wall on a TV
+                                                     |
+                     Game Boy Printer <--link-- ESP32 (printer) <--wifi
 ```
 
-There are two ESP32 boards and one cut-in-half link cable.
+The link cable is cut in half and each half goes to its own board.
 
-The printer-side board plays the part of a Game Boy. It long-polls the relay for the next job and feeds it
-to the printer over the link cable.
+The printer-side ESP32 acts as the link master, the role a Game Boy normally plays. It long-polls the relay,
+so a job reaches it within a second of being queued, and it streams the job to the printer as standard
+printer packets: init, 640-byte data packets (one 160x16 band each, nine to a page because that's the size of
+the printer's buffer), an empty data packet, then a print command with margins, palette and exposure. While the
+page prints it polls status inside the printer's ~100 ms link timeout.
 
-The Game Boy-side board does the opposite and pretends to be a printer. When you hit print in the Game Boy
-Camera, it answers the Game Boy the way a real printer would, collects the picture and uploads it to the relay.
-So a Game Boy picture goes Game Boy, relay, printer, which means it waits its turn in the same line as the
-phone photos and lands in the gallery with everything else.
+The Game Boy-side ESP32 runs the opposite role. It emulates the printer as a link slave, with the bit clock
+driven by the Game Boy and handled in an interrupt. The packet parser and status state machine are plain C++
+with no Arduino dependencies, so the same code runs in a host-side test harness (`firmware-gb/test_host/`). It
+decodes RLE-compressed data packets, answers with the status sequence the Camera expects, and once the link has
+been idle for 300 ms it uploads the assembled image. A Game Boy print is then an ordinary job on the relay and
+queues behind any phone photos already waiting.
 
-The relay is a small Node server on a Raspberry Pi. It serves the guest page, converts photos into Game Boy
-tile data (160 px wide, 4 shades), keeps the queue on disk and talks to both boards.
+The relay converts phone photos to 2bpp Game Boy tile data (160 px wide, four shades, Floyd-Steinberg
+dithering, with other dither modes available in the editor), keeps the queue on disk so it survives restarts,
+and retries failed prints. A printer that isn't answering doesn't count against a job's retry budget. The
+device endpoints only accept requests from the LAN; the public site goes through a Cloudflare tunnel.
 
-## What guests get
+Guests get a photo editor (crop, dither style, darkness, frames and text), a four-shot photo booth, a gallery
+with reprints, multi-strip prints for posters, and a zip of the night's photos. The host gets a separate key
+with pause, queue control and a diagnostics view of both boards. `/wall` is a display for a TV or iPad.
 
-- A phone page behind a party code. Take a photo or pick one, then crop it, pick a dither style (Smooth, Game
-  Boy Camera, Flat, Negative), set the darkness, and add frames, props and text before printing. A photo can
-  also go out 2, 3 or 4 strips wide, to tape together as a poster.
-- A photo booth mode: four shots with a countdown, printed as one strip.
-- A gallery of everything printed that night, with "Print it again".
-- A zip download of all the photos at the end, behind a name and phone number form.
-- An iPhone share sheet shortcut, so you can print straight from Photos (setup is below).
+## Performance
 
-The frames, props and wording are Christmas themed because that's what I built it for. They live in
-`server/public/index.html`.
+A standard 160x144 print takes about 16.5 s end to end. A two-page 208-row print takes about 22 s, which scales
+with the number of rows, so the remaining time is the print head itself rather than transfer. In a stress test
+with 7 jobs (4 from the Game Boy, 3 from a phone) submitted within 49 s, all 7 printed in order with no
+failures, back to back, in 2 min 6 s.
 
-For me as the host there's a second code that opens a host panel. From there I can pause printing, print a
-test page, clear the queue, remove photos, and see how both boards are doing (WiFi signal, uptime, printer
-status, recent events). It also has a demo printer switch that fakes printing when no board is connected,
-which is how I tested the page without burning paper.
+Most of the improvement from the first working version came from the link clock. The Game Boy clocks the
+serial link at about 8 kHz (a 62 us half-period), and the first firmware copied that. The printer is a link
+slave and turned out to tolerate much faster clocks. On first contact the printer board now searches for the
+fastest reliable speed. At each step it sends ten full-size data packets of pseudo-random bytes and checks the
+printer's checksum and packet-error bits, then backs off one step from the fastest clean setting and saves the
+result to NVS. If a print ever fails at an elevated speed, it drops to the stock speed permanently and the
+relay's retry reprints the job. That cut about 5 s from every print.
 
-The party wall at `/wall` is meant for a TV or an iPad. The newest print feeds out of a drawing of the
-printer, recent prints fill a grid and the older ones take turns, and there's a QR code on screen so people
-can join.
+## Electrical
 
-## What you need
+Both lead halves should be checked with a meter before soldering. Wire colors aren't standardized, and a link
+cable crosses its two data lines, so the same color does a different job on each half.
 
-- Game Boy Printer and thermal paper
-- Game Boy Color and a Game Boy Camera (the Game Boy side has only been tested on a GBC)
-- One Game Boy link cable. It gets cut in half, one half per board.
-- 2x NodeMCU ESP-32S dev boards (38-pin, the narrow version with pin rows 0.9 in apart)
-- Resistors. Printer side: four 10k. Game Boy side: 4.7k, 15k, two 22k, 47k.
-- Heat shrink, a multimeter, a soldering iron
-- A Raspberry Pi (I used a Pi 5) with Node 18 or newer
-- For the backpack: a Ryobi USB Lithium 2.0 Ah battery (FVB02), a 305 mm USB-C to USB-C cable, velcro, and
-  a 3D printer
-- A USB wall adapter for the printer-side board
-
-## Building it
-
-### 1. Cut and buzz out the link cable
-
-Cut the link cable in the middle and check every wire with a multimeter before soldering anything. Wire colors
-are not standard between cables, and the two halves are **not** interchangeable: a link cable swaps the two
-data wires from one end to the other, so green and brown do different jobs on each half. The soldering sheets
-call out which half is which.
-
-### 2. Printer side
+### Printer side
 
 Soldering sheet: [firmware/wiring-printer.png](firmware/wiring-printer.png)
 
-| Printer line | Plug pin | ESP32 | Notes |
+| Printer | Plug pin | ESP32 | |
 |---|---|---|---|
-| Ground | 6 | GND | connect first |
-| Clock | 5 | GPIO 16 | 10k in series (anything from 1k to 10k works, 10k is what I tested) |
-| Printer serial in | 3 | GPIO 25 | 10k in series (same range) |
-| Printer serial out | 2 | GPIO 19 | 10k in series, plus a 10k pull-up from the cable side to 3V3. No resistor to ground |
-| 5V (pin 1), pin 4, shield | | nothing | tape off each one |
+| Ground | 6 | GND | |
+| Clock | 5 | GPIO 16 | 10k series, open drain |
+| Serial in | 3 | GPIO 25 | 10k series, open drain |
+| Serial out | 2 | GPIO 19 | 10k series, 10k pull-up to 3V3 on the cable side |
+| 5V, pin 4, shield | | | not connected |
 
-The firmware only ever pulls clock and data low (open drain) and the printer's own pull-ups make the highs.
-The printer also only pulls its serial out low, which is why that line needs the pull-up. A pull-down there hides
-every reply and makes the printer look dead.
+The printer is a 5 V part with its own pull-ups on its inputs (the open lines measure 4.3 V). The ESP32 drives
+clock and serial in as open drain, so it only ever pulls them low and never pushes 3.3 V against those
+pull-ups. The printer's serial out works the same way in reverse: it only pulls low and never drives a high.
+My first circuit put a divider on that line, 10k in series and 20k to ground. With nothing pulling the line up,
+every reply byte read 0x00 and the printer appeared dead. A 10k pull-up to 3V3 on the cable side of the series
+resistor fixed it.
 
-### 3. Game Boy side
+### Game Boy side
 
 Soldering sheet: [firmware-gb/wiring-gameboy.png](firmware-gb/wiring-gameboy.png)
 
-| Game Boy line | ESP32 | Resistors |
+| Game Boy | ESP32 | |
 |---|---|---|
-| Clock (blue on my cable) | GPIO 16 | 22k in series, 47k from GPIO 16 to GND |
-| Game Boy serial out (green) | GPIO 25 | 15k in series, 22k from GPIO 25 to GND |
-| Game Boy serial in (brown) | GPIO 19 | 4.7k in series, open drain |
-| Ground (red) | GND | direct |
-| 5V wire, spares, shield | nothing | tape off each one |
+| Clock (SCK) | GPIO 16 | 22k series, 47k to GND |
+| Serial out (SOUT) | GPIO 25 | 15k series, 22k to GND |
+| Serial in (SIN) | GPIO 19 | 4.7k series, open drain |
+| Ground | GND | |
+| 5V, spare, shield | | not connected |
 
-The Game Boy's lines are 5 V, so the two inputs go through dividers. The values came from measuring a real
-Game Boy Color: the clock is only held high by a weak pull-up inside the console, so a heavier divider drags it
-down to the ESP32's switching point. With 22k/47k it sits around 2.7 V idle. The full reasoning is in
-[firmware-gb/src/config.h](firmware-gb/src/config.h).
+The divider values come from measurements on a Game Boy Color (5.1 V logic). The clock line is only held high
+by a weak internal pull-up, about 26k, when idle. A 15k/22k divider loaded it down to 1.77 V, which is right at
+the ESP32's switching threshold. 22k/47k gives 2.66 V idle and at most about 3.5 V when the Game Boy actively
+drives it. The Game Boy pulls SIN up itself (30k to 45k), so the reply line is open drain too. Through 4.7k a
+low reads 0.47 V. Through 10k it would sit around 1.2 V, which is too high to be reliable. The dividers also
+hold both inputs low when the cable is unplugged, so no stray clock edges reach the interrupt. More detail is
+in [firmware-gb/src/config.h](firmware-gb/src/config.h).
 
-On both boards: **never connect the ESP32's 5V/VIN pin to the cable.** On the Game Boy side the cable's 5 V wire
+The ESP32's 5V pin shouldn't be connected to the cable's 5 V wire on either side. On the Game Boy side that wire
 is the console's own supply.
 
-### 4. Flash the firmware
+## Firmware
 
-Both boards use PlatformIO. I keep PlatformIO in a venv inside the repo, which is what these commands assume.
+PlatformIO, installed in a venv in the repo:
 
 ```sh
-cp firmware/src/secrets.example.h firmware/src/secrets.h        # WiFi, relay address, DEVICE_KEY
+cp firmware/src/secrets.example.h firmware/src/secrets.h        # wifi, relay address, DEVICE_KEY
 cp firmware-gb/src/secrets.example.h firmware-gb/src/secrets.h
 
 PLATFORMIO_CORE_DIR="$PWD/.pio-core" .venv/bin/pio run -d firmware -t upload      # printer side
@@ -128,112 +116,81 @@ PLATFORMIO_CORE_DIR="$PWD/.pio-core" .venv/bin/pio run -d firmware-gb -t upload 
 PLATFORMIO_CORE_DIR="$PWD/.pio-core" .venv/bin/pio device monitor -d firmware     # 115200 baud
 ```
 
-Right after a flash my boards restart a bunch of times and then settle down, so give them a few seconds.
-If a board sits silent, boot-loops, or only flashes with BOOT held, look at the EN line first. My first board
-needed a 10k from EN to 3V3. My current boards hold EN up on their own, so it's not on the sheets.
+Pin assignments are in each `src/config.h`. Clock and data were originally on GPIO 18 and 23. I moved them to 16
+and 25 to put more distance between the clock and the reply line on GPIO 19, since a solder bridge between those
+two is an easy mistake to make.
 
-Pins are set in each `src/config.h`.
+One of my early boards was unreliable in a way that looked like a dead chip: it would boot-loop and then stop
+producing any serial output at all. The EN (reset) line measured 1.6 V, and an external 10k from EN to 3V3 fixed
+it. The boards I'm using now hold EN at 3.3 V on their own. If a board won't boot or only flashes with BOOT held,
+measure EN first.
 
-For bench checks, the printer side has these serial keys: `s` asks the printer for its status (a wiring
-check that prints nothing), `t` prints a test pattern, `d` shows the raw reply bytes at five clock speeds, `f` finds the fastest link speed the printer takes (it also runs by itself once, the first time a printer answers), and `r` goes back to normal Game Boy speed. If `s` gets no answer,
-swap the two data wires.
+Printer side serial console: `s` reads printer status without printing (if there's no answer, the data wires are
+probably swapped), `t` prints a test pattern, `d` dumps the raw reply bytes at several clock rates, `f` reruns
+the link speed search, and `r` reverts to stock speed.
 
-Game Boy side keys: `i` shows state and raw edge counts on all three wires, `l` turns on a per-packet log, `t`
-sends a test picture to the relay with no Game Boy attached, `s` releases the reply line so you can watch it,
-`r` retries a stuck upload. With the Game Boy on, GPIO 16 should read about 2.7 V and GPIO 25 should read 0 V.
+Game Boy side: `i` reports state and edge counts on each line, `l` enables per-packet logging, `t` uploads a test
+image with no console attached, `s` releases the reply line, `r` retries a pending upload. With the console on,
+GPIO 16 should read about 2.7 V and GPIO 25 about 0 V.
 
-The Game Boy side's protocol code has a host test that runs on a computer, no board needed:
-`firmware-gb/test_host/run.sh`.
+## Enclosures
 
-### 5. Print the cases
+The backpack ([enclosure/backpack4.3mf](enclosure/backpack4.3mf), PLA, no supports) is the fourth revision.
+Its underside is generated from a height map taken from a 3D scan of a GBC back shell, so it follows the
+console's contour instead of approximating it. It has a sliding dovetail lid with a snap latch and a bayonet
+battery cover, and it holds a Ryobi USB Lithium 2.0Ah pack (FVB02) on a 305 mm USB-C cable. It ships with three
+battery covers at slightly different thicknesses to absorb print tolerance. The geometry is parametric
+build123d Python, and the design notes and earlier revisions are in [enclosure/README.md](enclosure/README.md).
 
-The Game Boy-side backpack: open [enclosure/backpack4.3mf](enclosure/backpack4.3mf) in Bambu Studio and slice.
-No supports. I printed mine in PLA. It prints three battery end covers (A, B, C) of slightly different
-thickness. Use whichever locks with the least play; B was the one for me. The body goes on the console with
-velcro, the lid slides on two dovetail rails and clicks over a post, and the battery cover is a bayonet.
+![Backpack open](enclosure/backpack4-open.png)
 
-The build sheet, print settings and assembly steps are the v4 half of
-[enclosure/BACKPACK_V3.md](enclosure/BACKPACK_V3.md). The underside of the body is cut from a 3D scan of a real
-Game Boy Color, so it hugs the back of the console. All the design notes and older versions are in
-[enclosure/README.md](enclosure/README.md).
+The printer-side board sits in a two-part snap-fit box mounted to the printer with foam tape
+([enclosure/printer-case/](enclosure/printer-case/)).
 
-![How the backpack opens](enclosure/backpack4-open.png)
-
-The printer side gets a simple two-part box with a snap lid and a flat bottom for foam tape or velcro, so it sticks to
-the printer and opens without coming off. STL, STEP and 3MF files are in
-[enclosure/printer-case/](enclosure/printer-case/).
-
-## Setting up the relay
+## Relay setup
 
 ```sh
 cd server && npm install
-cp .env.example .env      # set GUEST_KEY, DEVICE_KEY, and HOST_KEY if you want host mode
+cp .env.example .env      # GUEST_KEY, DEVICE_KEY, and HOST_KEY for host mode
 npm start
 ```
 
-Generate the keys with `openssl rand -hex 12`. `DEVICE_KEY` has to match what you put in both boards'
-`secrets.h`. Guests open `https://<host>/?k=<GUEST_KEY>`, and the party wall is `https://<host>/wall`.
+Generate keys with `openssl rand -hex 12`. `DEVICE_KEY` has to match the boards. Guests use
+`https://<host>/?k=<GUEST_KEY>`, and the display is `https://<host>/wall`. A systemd unit is included
+([server/gbprint.service](server/gbprint.service); set the user and paths). Retry timing, attempt limits and the
+rest are in [server/.env.example](server/.env.example).
 
-On the Pi I run it as a systemd service, [server/gbprint.service](server/gbprint.service) (edit the user and
-paths), and put it on the internet through a Cloudflare tunnel. The boards
-talk to the relay over the LAN. Everything under `/device/*` is for the boards only and refuses any request that
-comes in through the tunnel.
+iOS share sheet: a Shortcut with "Show in Share Sheet" on for images that runs Convert Image (JPEG), then Get
+Contents of URL to `https://<host>/api/share?k=<GUEST_KEY>`, POST, request body File, with the converted image.
 
-Waiting prints are kept on disk in `server/queue/`, so they survive a restart of the relay or either board. A
-failed print goes back to the front of the line and is retried every 20 s, up to 5 tries (`MAX_TRIES`,
-`RETRY_WAIT_MS`). A printer that doesn't answer at all doesn't use up tries. Other settings are in
-[server/.env.example](server/.env.example).
+## Parts
 
-### iPhone share sheet
+- Game Boy Printer and thermal paper
+- Game Boy Color and Game Boy Camera (the Game Boy side has only been validated on a GBC)
+- One link cable
+- 2x NodeMCU ESP-32S (38-pin, 0.9 in row spacing)
+- Resistors: 4x 10k (printer side); 4.7k, 15k, 2x 22k, 47k (Game Boy side)
+- Raspberry Pi with Node 18 or newer (a Pi 5 here)
+- Ryobi FVB02 battery, 305 mm USB-C cable and velcro for the backpack
 
-Make a Shortcut with "Show in Share Sheet" turned on, accepting images:
+## Untested
 
-1. **Convert Image** to JPEG.
-2. **Get Contents of URL**: `https://<host>/api/share?k=<GUEST_KEY>`, method POST, request body **File**, file =
-   the converted image.
-
-Then Photos, Share, your shortcut, and it prints.
-
-## Status
-
-Working on real hardware:
-
-- Printer side: `firmware/` on its board, printing from the web page and from the Game Boy
-- Game Boy side: `firmware-gb/` in the v4 backpack on a Game Boy Color with a Game Boy Camera
-- The relay on the Pi, with the guest page, host mode, photo booth and party wall
-
-Not tested on hardware:
-
-- [firmware-combo/](firmware-combo/) runs both jobs on one ESP32 with both cable halves on the same board.
-  It compiles and passes its host tests but has never been flashed. Its Game Boy side was written before I
-  measured the real link port, so it uses different pins and resistor values than the proven `firmware-gb/`.
-  Read its README before you build one.
-- [pcb/carrier/](pcb/carrier/) is a small carrier board that replaces the hand-soldered resistors. One
-  board works for either side depending on which resistors you fit. I never ordered it, and it's routed for
-  the old pins (clock 18, data 23), so you'd have to change `config.h` back.
-
-## What's in here
-
-| Folder | What it is |
-|---|---|
-| [server/](server/) | Node relay, guest page (`public/index.html`), party wall (`public/wall.html`) |
-| [firmware/](firmware/) | Printer-side ESP32: drives the real printer |
-| [firmware-gb/](firmware-gb/) | Game Boy-side ESP32: pretends to be a printer |
-| [firmware-combo/](firmware-combo/) | Both jobs on one board (untested) |
-| [enclosure/](enclosure/) | Backpack v1 to v4 scripts, STLs, 3MF, renders, and the printer-side case |
-| [pcb/carrier/](pcb/carrier/) | KiCad carrier board and gerbers (never ordered) |
+- [firmware-combo/](firmware-combo/) runs both roles on one ESP32. It builds and passes its host tests but hasn't
+  been on hardware. Its Game Boy half predates the GBC measurements above and uses different pins and divider
+  values from `firmware-gb/`.
+- [pcb/carrier/](pcb/carrier/) is a carrier board that replaces the hand-soldered resistors. It hasn't been
+  fabricated, and it's still routed for the original GPIO 18/23 assignment.
 
 ## Credits
 
-- The printer protocol came from the [Pan Docs Game Boy Printer page](https://gbdev.io/pandocs/Gameboy_Printer.html)
-  and [Shonumi's write-up on the Game Boy Printer](https://shonumi.github.io/articles/art2.html).
-- The backpack's underside is shaped from [Game Boy Color](https://sketchfab.com/3d-models/game-boy-color-03c6fe28d45244d2acd55486e3cfee19)
-  by [Wikiti](https://sketchfab.com/wikiti) on Sketchfab, a 3D scan licensed
-  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The height map (`enclosure/gbc-back-heightmap*.npy`)
-  and the renders that show the console are made from that scan and stay under CC BY 4.0. The scan itself isn't
-  in this repo. Early on I also used the STLs from a Game Boy Color snap-lock carrying case as a rough reference
-  for the back's shape. Those aren't in here either.
+- Printer protocol: [Pan Docs](https://gbdev.io/pandocs/Gameboy_Printer.html) and
+  [Shonumi's write-up](https://shonumi.github.io/articles/art2.html). The RLE decoding follows
+  [mofosyne/arduino-gameboy-printer-emulator](https://github.com/mofosyne/arduino-gameboy-printer-emulator).
+- GBC scan: [Game Boy Color](https://sketchfab.com/3d-models/game-boy-color-03c6fe28d45244d2acd55486e3cfee19) by
+  [Wikiti](https://sketchfab.com/wikiti), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The height
+  map (`enclosure/gbc-back-heightmap*.npy`) and renders that include the console are derived from it and are CC
+  BY 4.0 as well. The scan itself isn't redistributed here.
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT ([LICENSE](LICENSE)), except the scan-derived files above, which are CC BY 4.0.
