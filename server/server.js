@@ -65,7 +65,9 @@ let waiter = null; // the ESP32's parked long-poll
 let deviceLastSeen = Date.now(); // assume the ESP32 is about to reconnect, so the demo printer waits a minute after a restart
 let deviceEverSeen = false; // the line above is a white lie; this one is for the host's diagnostics
 const bridge = { rssi: null, up: null, st: null, ip: '' }; // what the printer bridge last said about itself
-const gameboy = { seen: 0, rssi: null, up: null, ip: '' }; // the second ESP32, the one a real Game Boy prints to
+const gameboy = { seen: 0, rssi: null, up: null, ip: '', photos: 0, lastPhoto: 0, quietLogged: true }; // the second ESP32, the one a real Game Boy prints to
+// It pings every 20 s while idle, so a minute without word means it is off or out of wifi range.
+const gameboyOnline = () => Date.now() - gameboy.seen < 60000;
 let paused = false; // the host can stop jobs going to the printer; photos keep queueing
 const STARTED = Date.now();
 const counts = { queued: 0, printed: 0, failed: 0 }; // since the relay started
@@ -556,6 +558,10 @@ setInterval(() => {
   for (const [ip, t] of lastSubmit) if (now - t > 60000) lastSubmit.delete(ip);
   for (const [token, until] of zipTokens) if (now > until) zipTokens.delete(token);
   for (const [ip, w] of wrongCodes) if (now > w.until) wrongCodes.delete(ip);
+  if (gameboy.seen && !gameboy.quietLogged && !gameboyOnline()) {
+    gameboy.quietLogged = true;
+    logEvent('Game Boy bridge went quiet (switched off or out of wifi range?)');
+  }
 }, 30000).unref();
 
 // ---- routes ----
@@ -653,8 +659,13 @@ async function handle(req, res) {
         return send(res, 400, { error: 'That is not a size the printer accepts.' });
       }
       gameboy.seen = Date.now();
+      gameboy.quietLogged = false;
       gameboy.ip = lanIp(req);
       const r = enqueue(req, tiles, exposureFrom(url), 'gameboy');
+      if (r.code === 200) {
+        gameboy.photos++;
+        gameboy.lastPhoto = Date.now();
+      }
       return send(res, r.code, r.code === 200 ? { ok: true, id: r.id } : r);
     }
 
@@ -663,6 +674,7 @@ async function handle(req, res) {
       if (url.searchParams.get('who') === 'gameboy') {
         if (Date.now() - gameboy.seen > 60000) logEvent('Game Boy bridge checked in');
         gameboy.seen = Date.now();
+        gameboy.quietLogged = false;
         gameboy.ip = lanIp(req);
         gameboy.rssi = numFrom(url, 'rssi', -200, 0);
         gameboy.up = numFrom(url, 'up', 0, 1e9);
@@ -705,7 +717,7 @@ async function handle(req, res) {
           paused,
           trouble,
           printer: { online: deviceOnline() && deviceEverSeen, lastSeen: deviceEverSeen ? secs(deviceLastSeen) : null, answering: printerAnswering, rssi: bridge.rssi, up: bridge.up, st: bridge.st, ip: bridge.ip },
-          gameboy: { lastSeen: gameboy.seen ? secs(gameboy.seen) : null, rssi: gameboy.rssi, up: gameboy.up, ip: gameboy.ip },
+          gameboy: { online: gameboyOnline(), lastSeen: gameboy.seen ? secs(gameboy.seen) : null, rssi: gameboy.rssi, up: gameboy.up, ip: gameboy.ip, photos: gameboy.photos, lastPhoto: gameboy.lastPhoto ? secs(gameboy.lastPhoto) : null },
           queue: printing.concat(queue).map((id) => {
             const j = jobs.get(id);
             return { id, state: j.state, rows: j.tiles ? j.tiles.length / BYTES_PER_ROW : 0, tries: j.tries, msg: j.msg, source: j.source, age: secs(j.created) };
