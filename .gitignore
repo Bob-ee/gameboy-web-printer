@@ -8,6 +8,7 @@ server/gallery/
 reference/*.zip
 server/queue/
 server/guests.csv
+server/theme.json
 
 # QR codes embed the guest code; regenerate locally instead of publishing them
 partyprint-qr.*

@@ -9,6 +9,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Party wall">
 <title>Party wall</title>
+<!-- The relay puts the host's theme choice here when it serves the page. -->
+<script>window.THEME=null</script>
+<script src="/themes.js"></script>
 <style>
   /* The four print shades and nothing else. */
   :root { --t0: #f4f1e6; --t1: #a8a898; --t2: #606258; --t3: #1f2a1a; --red: #ee4b52; --green: #4fc470; --gold: #f3c33a; }
@@ -39,8 +42,8 @@
   /* ---- top line ---- */
   header { display: flex; align-items: center; min-width: 0; white-space: nowrap; }
   header > * + * { margin-left: 1.6rem; }
-  h1 { margin: 0; font-size: 3.4rem; font-weight: 900; line-height: 1; letter-spacing: .04em; white-space: nowrap; }
-  /* The guest page's hopping red, green and gold title, in brighter shades that read on the dark wall. */
+  h1 { margin: 0; font-size: 3.4rem; font-size: calc(3.4rem * var(--fit, 1)); font-weight: 900; line-height: 1; letter-spacing: .04em; white-space: nowrap; }
+  /* The guest page's hopping title, in the theme's brighter shades that read on the dark wall. */
   h1 span { display: inline-block; color: var(--c); text-shadow: .22rem .22rem 0 #0b100a; animation: hop 1.8s ease-in-out infinite; animation-delay: calc(var(--i) * 90ms); }
   h1 .gap { width: .45em; }
   @keyframes hop {
@@ -62,12 +65,10 @@
   body.stop #hbig, body.stop #big { color: var(--red); }
   body.stop #hled.off, body.stop #led.off { box-shadow: inset 0 0 0 .3rem var(--red); }
   #fact b { color: var(--gold); font-weight: inherit; }
-  #yours span:nth-child(1) { color: var(--red); }
-  #yours span:nth-child(2) { color: var(--green); }
-  #yours span:nth-child(3) { color: var(--gold); }
-  #snow i:nth-child(5n+1) { background: var(--red); opacity: .55; }
-  #snow i:nth-child(5n+3) { background: var(--green); opacity: .55; }
-  #snow i:nth-child(7n+2) { background: var(--gold); opacity: .55; }
+  /* "Scan to print yours" in the title's colors. */
+  #yours span:nth-child(1) { color: var(--y1, var(--red)); }
+  #yours span:nth-child(2) { color: var(--y2, var(--green)); }
+  #yours span:nth-child(3) { color: var(--y3, var(--gold)); }
   #hled.off { background: none; box-shadow: inset 0 0 0 .25rem var(--t1); }
   #hbig { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 2rem; font-weight: 900; letter-spacing: .04em; }
   #hsub { flex: 0 1 auto; min-width: 0; overflow: hidden; margin-left: 1.4rem; font-size: 1.5rem; color: var(--t1); }
@@ -170,10 +171,10 @@
   #gate p { color: var(--t3); font-size: 14px; min-height: 20px; margin: 8px 0; }
   #gate button { width: 100%; font: inherit; font-weight: 900; font-size: 18px; padding: 14px; border: 0; border-radius: 6px; background: var(--t3); color: var(--t0); cursor: pointer; }
 
-  /* ---- snow, in square pixels ---- */
+  /* ---- snow, confetti, petals and the rest: the theme decides each one's shape, size and color (see themes.js) ---- */
   #snow { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 0; pointer-events: none; overflow: hidden; }
-  #snow i { position: absolute; top: -2rem; left: var(--x); width: var(--s); height: var(--s); background: var(--t2); animation: snow var(--t) linear infinite; animation-delay: var(--d); }
-  @keyframes snow { to { transform: translate(var(--w), 110vh); } }
+  #snow i { position: absolute; top: -2rem; left: var(--x); animation: fx var(--t) linear infinite; animation-delay: var(--d); }
+  @keyframes fx { to { transform: translate(var(--w), var(--y)) rotate(var(--r)); } }
 
   @media (orientation: portrait) {
     body.printer main { grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr); }
@@ -189,7 +190,20 @@
 
 <div id="wall">
   <header>
-    <h1 aria-label="Christmas 2026"><span style="--i:0;--c:#ee4b52">C</span><span style="--i:1;--c:#4fc470">H</span><span style="--i:2;--c:#f3c33a">R</span><span style="--i:3;--c:#ee4b52">I</span><span style="--i:4;--c:#4fc470">S</span><span style="--i:5;--c:#f3c33a">T</span><span style="--i:6;--c:#ee4b52">M</span><span style="--i:7;--c:#4fc470">A</span><span style="--i:8;--c:#f3c33a">S</span><span class="gap"></span><span style="--i:9;--c:#ee4b52">2</span><span style="--i:10;--c:#4fc470">0</span><span style="--i:11;--c:#f3c33a">2</span><span style="--i:12;--c:#ee4b52">6</span></h1>
+    <h1 id="title"></h1>
+    <script>
+      // The theme goes on before the first paint; the relay's answers carry it from then on, so a change shows here within a poll.
+      window.paintTheme = function (settings) {
+        var t = THEMES.resolve(settings), h = document.getElementById('title');
+        h.innerHTML = THEMES.titleHtml(t.headline, t.preset.wall);
+        h.setAttribute('aria-label', t.headline);
+        h.style.setProperty('--fit', THEMES.titleFit(t.headline, 11));
+        var c = t.preset.wall;
+        for (var i = 0; i < 3; i++) document.body.style.setProperty('--y' + (i + 1), c[i % c.length]);
+        document.getElementById('snow').innerHTML = THEMES.particlesHtml(t, { n: 16, unit: 'rem', scale: 0.14, slow: 2.1, drift: 6, driftUnit: 'vw', fall: 110, wall: true });
+      };
+      paintTheme(window.THEME);
+    </script>
     <div id="hstat" role="status" aria-live="polite"><span id="hled" class="off"></span><span id="hbig">CONNECTING…</span><span id="hsub"></span></div>
     <span id="lost"></span>
     <span id="count" class="hide"><b id="n">0</b><span id="nlabel">PHOTOS TONIGHT</span></span>
@@ -879,7 +893,12 @@
     return { list: raw.filter(function (p) { return !wait[p.id]; }), fresh: fresh, released: released };
   }
 
+  var themeSeen = JSON.stringify(window.THEME || null);
   function apply(j) {
+    if (j.theme && JSON.stringify(j.theme) !== themeSeen) {   // the host picked another theme
+      themeSeen = JSON.stringify(j.theme);
+      window.paintTheme(j.theme);
+    }
     var raw = j.photos || [], first = !loaded, known = {}, now = Date.now();
     photos.forEach(function (p) { known[p.id] = true; });
     var turn = gate(raw, now), list = turn.list, arrived = turn.released;
@@ -1101,20 +1120,6 @@
   });
   soundLabel();
 
-  // ---------- snow ----------
-
-  (function () {
-    var box = $('snow');
-    for (var i = 0; i < 16; i++) {
-      var f = el('i');
-      f.style.setProperty('--x', (Math.random() * 100).toFixed(1) + '%');
-      f.style.setProperty('--s', (0.4 + Math.random() * 0.5).toFixed(2) + 'rem');
-      f.style.setProperty('--t', (16 + Math.random() * 18).toFixed(1) + 's');
-      f.style.setProperty('--d', (-Math.random() * 30).toFixed(1) + 's');
-      f.style.setProperty('--w', (Math.random() * 12 - 6).toFixed(1) + 'vw');
-      box.appendChild(f);
-    }
-  })();
 
   fitFact();
   stayAwake();

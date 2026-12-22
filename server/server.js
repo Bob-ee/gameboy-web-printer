@@ -41,6 +41,8 @@ const PAGE = path.join(__dirname, 'public', 'index.html');
 // The party wall: a page the host leaves open on a big screen, showing recent prints and what the printer is doing.
 const WALL_PAGE = path.join(__dirname, 'public', 'wall.html');
 const TIDBITS_JS = path.join(__dirname, 'public', 'tidbits.js'); // facts and jokes, shared by both pages
+const THEMES_JS = path.join(__dirname, 'public', 'themes.js'); // party themes, shared by both pages and this relay
+const THEMES = require(THEMES_JS);
 const WALL_PHOTOS = 120; // newest prints sent to the wall: it shows the newest and gives the older ones turns
 const TONIGHT_MS = 18 * 60 * 60 * 1000; // "tonight" on the wall: long enough for one party, short enough to leave out the last one
 // Demo printer: pretends to print whenever the real ESP32 is not connected.
@@ -55,7 +57,39 @@ const RETRY_WAIT_MS = process.env.RETRY_WAIT_MS === undefined ? 20000 : Number(p
 
 // People who asked for the photo download: name and phone number, one line each. Never served over the web.
 const GUESTS_FILE = process.env.GUESTS_FILE || path.join(__dirname, 'guests.csv');
-const ZIP_NAME = (process.env.ZIP_NAME || 'party-photos').replace(/[^\w.-]/g, '-'); // download is <ZIP_NAME>.zip
+const cleanZipName = (v) => String(v || '').replace(/[^\w.-]/g, '-').replace(/^[.-]+/, '').slice(0, THEMES.limits.zipName);
+// The download is <name>.zip: the host's choice from the theme settings, else ZIP_NAME, else party-photos.
+const ZIP_NAME_DEFAULT = cleanZipName(process.env.ZIP_NAME) || 'party-photos';
+
+// The party theme the host picked: which preset, and their own headline, paper strip text, code hint and zip name.
+// Blank means the preset's own (or for the zip name, the default above). Kept in a file so a restart keeps it.
+const THEME_FILE = process.env.THEME_FILE || path.join(__dirname, 'theme.json');
+const oneLine = (v, max) => String(v == null ? '' : v).replace(/[\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+function cleanTheme(b) {
+  b = b || {};
+  return {
+    theme: THEMES.byId[b.theme] ? b.theme : 'christmas',
+    headline: oneLine(b.headline, THEMES.limits.headline),
+    strip: oneLine(b.strip, THEMES.limits.strip),
+    hint: oneLine(b.hint, THEMES.limits.hint),
+    zipName: cleanZipName(b.zipName),
+  };
+}
+let theme = cleanTheme();
+try {
+  theme = cleanTheme(JSON.parse(fs.readFileSync(THEME_FILE, 'utf8')));
+} catch (e) {
+  if (e.code !== 'ENOENT') console.error(`could not read ${THEME_FILE}, using the Christmas theme:`, e.message);
+}
+const zipName = () => theme.zipName || ZIP_NAME_DEFAULT;
+// What the pages need: never the zip name, which only the relay uses.
+const publicTheme = () => ({ theme: theme.theme, headline: theme.headline, strip: theme.strip, hint: theme.hint });
+// The two pages arrive with the theme already in them, so the right title shows before any code is entered.
+// "<" is escaped so nothing in a headline can close the script tag.
+function withTheme(file) {
+  const json = JSON.stringify(publicTheme()).replace(/</g, '\\u003c');
+  return fs.readFileSync(file, 'utf8').replace('<script>window.THEME=null</script>', `<script>window.THEME=${json}</script>`);
+}
 const zipTokens = new Map(); // token -> expiry time
 const ZIP_TOKEN_MS = 60 * 60 * 1000;
 
@@ -337,6 +371,7 @@ function makeZip(files) {
 
 async function galleryZip() {
   const files = [];
+  const folder = zipName();
   const pad = (n) => String(n).padStart(2, '0');
   for (const g of gallery.slice()) {
     let tiles;
@@ -348,7 +383,7 @@ async function galleryZip() {
     if (!tiles.length || tiles.length % BYTES_PER_ROW !== 0) continue;
     const d = new Date(g.t);
     const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
-    files.push({ name: `${ZIP_NAME}/${stamp}-${g.id.slice(0, 4)}.png`, data: tilesToPng(tiles), t: g.t });
+    files.push({ name: `${folder}/${stamp}-${g.id.slice(0, 4)}.png`, data: tilesToPng(tiles), t: g.t });
   }
   return makeZip(files);
 }
@@ -571,11 +606,14 @@ async function handle(req, res) {
   const p = url.pathname;
 
   if (req.method === 'GET' && (p === '/' || p === '/index.html')) {
-    return send(res, 200, fs.readFileSync(PAGE, 'utf8'), { 'Content-Type': 'text/html; charset=utf-8' });
+    return send(res, 200, withTheme(PAGE), { 'Content-Type': 'text/html; charset=utf-8' });
   }
   // The wall page itself is open to anyone, like the guest page: it shows nothing until it has the code.
   if (req.method === 'GET' && (p === '/wall' || p === '/wall/' || p === '/wall.html')) {
-    return send(res, 200, fs.readFileSync(WALL_PAGE, 'utf8'), { 'Content-Type': 'text/html; charset=utf-8' });
+    return send(res, 200, withTheme(WALL_PAGE), { 'Content-Type': 'text/html; charset=utf-8' });
+  }
+  if (req.method === 'GET' && p === '/themes.js') {
+    return send(res, 200, fs.readFileSync(THEMES_JS, 'utf8'), { 'Content-Type': 'text/javascript; charset=utf-8' });
   }
   if (req.method === 'GET' && p === '/tidbits.js') {
     return send(res, 200, fs.readFileSync(TIDBITS_JS, 'utf8'), { 'Content-Type': 'text/javascript; charset=utf-8' });
@@ -700,7 +738,7 @@ async function handle(req, res) {
     }
 
     if (req.method === 'GET' && p === '/api/info') {
-      return send(res, 200, { online: printerOnline(), demo: demo && (!deviceOnline() || !printerAnswering), trouble: deviceOnline() ? trouble : '', queued: queue.length, maxRows: MAX_ROWS, paused, host: isHost });
+      return send(res, 200, { online: printerOnline(), demo: demo && (!deviceOnline() || !printerAnswering), trouble: deviceOnline() ? trouble : '', queued: queue.length, maxRows: MAX_ROWS, paused, host: isHost, theme: publicTheme() });
     }
 
     // ---- host only: controls and diagnostics ----
@@ -726,6 +764,7 @@ async function handle(req, res) {
           photos: gallery.length,
           signups: (await readGuests()).length,
           events: events.slice().reverse(),
+          theme: { ...theme, zipDefault: ZIP_NAME_DEFAULT },
         });
       }
 
@@ -740,6 +779,27 @@ async function handle(req, res) {
         if (demo !== on) logEvent(on ? 'demo printer switched on' : 'demo printer switched off');
         demo = on;
         return send(res, 200, { ok: true, demo });
+      }
+
+      if (req.method === 'POST' && p === '/api/host/theme') {
+        let body;
+        try {
+          body = JSON.parse((await readBody(req, 4000)).toString('utf8'));
+        } catch {
+          return send(res, 400, { error: 'That did not come through. Try again.' });
+        }
+        if (!body || !THEMES.byId[body.theme]) return send(res, 400, { error: 'There is no theme by that name.' });
+        const next = cleanTheme(body);
+        try {
+          await fs.promises.writeFile(THEME_FILE + '.tmp', JSON.stringify(next, null, 2) + '\n');
+          await fs.promises.rename(THEME_FILE + '.tmp', THEME_FILE);
+        } catch (e) {
+          console.error('could not save the theme:', e.message);
+          return send(res, 500, { error: 'Could not save the theme on the relay.' });
+        }
+        theme = next;
+        logEvent(`theme set to ${THEMES.byId[theme.theme].name}: ${THEMES.resolve(theme).headline}`);
+        return send(res, 200, { ok: true, theme: { ...theme, zipDefault: ZIP_NAME_DEFAULT } });
       }
 
       if (req.method === 'POST' && p === '/api/host/test') {
@@ -821,6 +881,7 @@ async function handle(req, res) {
         // For the wall's scan-to-join QR code. Always the guest code, even when the host's code opened the wall;
         // anyone who got this far already holds one or the other.
         join: GUEST_KEY,
+        theme: publicTheme(),
         photos: gallery.slice(-WALL_PHOTOS).reverse().map((g) => {
           const j = jobs.get(g.id);
           return { id: g.id, rows: g.rows, t: g.t, state: j && (j.state === 'queued' || j.state === 'printing') ? j.state : undefined };
@@ -852,13 +913,13 @@ async function handle(req, res) {
       const token = crypto.randomBytes(12).toString('hex');
       zipTokens.set(token, now + ZIP_TOKEN_MS);
       console.log('photo download signup recorded');
-      return send(res, 200, { token, photos: gallery.length, file: `${ZIP_NAME}.zip` });
+      return send(res, 200, { token, photos: gallery.length, file: `${zipName()}.zip` });
     }
 
     if (req.method === 'GET' && p === '/api/zip') {
       if (!((zipTokens.get(url.searchParams.get('t')) || 0) > now)) return send(res, 403, { error: 'Add your name and number first.' });
       if (!gallery.length) return send(res, 404, { error: 'No photos yet.' });
-      return send(res, 200, await galleryZip(), { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${ZIP_NAME}.zip"` });
+      return send(res, 200, await galleryZip(), { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${zipName()}.zip"` });
     }
 
     const rm = p.match(/^\/api\/reprint\/([0-9a-f]+)$/);

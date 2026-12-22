@@ -4,7 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#e3ebe6">
-<title>Christmas 2026</title>
+<title>Party printer</title>
+<!-- The relay puts the host's theme choice here when it serves the page. -->
+<script>window.THEME=null</script>
+<script src="/themes.js"></script>
 <style>
   :root {
     --paper: #f4f1e6; --ink: #1f2a1a; --lcd: #cfe3d2; --lcd-dark: #1f5f3a;
@@ -26,7 +29,7 @@
 
   /* ---- home: animated title ---- */
   header { text-align: center; padding-top: 6px; }
-  .title { margin: 0; font-size: min(34px, 8.6vw); font-weight: 900; line-height: 1.1; white-space: nowrap; }
+  .title { margin: 0; font-size: calc(min(34px, 8.6vw) * var(--fit, 1)); font-weight: 900; line-height: 1.1; white-space: nowrap; }
   .title span {
     display: inline-block; color: var(--c); text-shadow: 2px 2px 0 var(--ink);
     animation: hop 1.8s ease-in-out infinite; animation-delay: calc(var(--i) * 90ms);
@@ -45,17 +48,16 @@
     font-weight: 900; font-size: 15px; line-height: 44px; letter-spacing: .1em; text-indent: .1em; text-align: center;
     animation: feed 5s steps(14) infinite;
   }
+  .printer .strip.long { font-size: 12px; letter-spacing: .05em; text-indent: .05em; }
   @keyframes feed {
     0% { transform: translateY(-100%); }
     45%, 82% { transform: translateY(0); }
     100% { transform: translateY(-100%); }
   }
   #snow { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
-  #snow i {
-    position: absolute; top: -12px; left: var(--x); width: var(--s); height: var(--s); border-radius: 50%; background: #fff;
-    box-shadow: 0 0 0 1px #9fb3a8; opacity: .9; animation: snow var(--t) linear infinite; animation-delay: var(--d);
-  }
-  @keyframes snow { to { transform: translate(var(--w), 105vh); } }
+  /* Snow, confetti, petals and the rest: the theme decides each one's shape, size and color (see themes.js). */
+  #snow i { position: absolute; top: -12px; left: var(--x); opacity: .9; animation: fx var(--t) linear infinite; animation-delay: var(--d); }
+  @keyframes fx { to { transform: translate(var(--w), var(--y)) rotate(var(--r)); } }
   body.editing #snow { display: none; }
   main { position: relative; z-index: 1; }
   @media (prefers-reduced-motion: reduce) {
@@ -149,6 +151,15 @@
   #host details { margin-top: 10px; border-top: 1px dashed #0002; }
   #host summary { font-weight: 700; cursor: pointer; padding: 8px 0 6px; }
   #host details p { color: var(--muted); }
+  #htheme label { display: block; font-weight: 700; margin-top: 8px; }
+  #htheme input, #htheme select {
+    display: block; width: 100%; margin-top: 3px; font: inherit; font-size: 16px; font-weight: 400; padding: 8px;
+    border: 2px solid var(--lcd-dark); border-radius: 8px; background: #fff; color: var(--ink);
+  }
+  #htheme small { display: block; color: var(--muted); margin-top: 6px; }
+  #tprev { font-size: calc(24px * var(--fit, 1)); text-align: center; padding: 12px 0 4px; overflow: hidden; }
+  #tnote { min-height: 18px; margin: 6px 0 0 !important; color: var(--muted); }
+  #tsave { width: 100%; margin-top: 10px; padding: 11px 4px; font-size: 13px; }
 
   /* ---- photo booth: one screen, no scrolling ---- */
   body.boothing { overflow: hidden; }
@@ -235,19 +246,37 @@
   <!-- ================= HOME ================= -->
   <section id="home">
     <header>
-      <h1 class="title" aria-label="Christmas 2026">
-        <span style="--i:0;--c:#b3202a">C</span><span style="--i:1;--c:#1f6b3a">H</span><span style="--i:2;--c:#b8860b">R</span><span style="--i:3;--c:#b3202a">I</span><span style="--i:4;--c:#1f6b3a">S</span><span style="--i:5;--c:#b8860b">T</span><span style="--i:6;--c:#b3202a">M</span><span style="--i:7;--c:#1f6b3a">A</span><span style="--i:8;--c:#b8860b">S</span><span class="gap"></span><span style="--i:9;--c:#b3202a">2</span><span style="--i:10;--c:#1f6b3a">0</span><span style="--i:11;--c:#b8860b">2</span><span style="--i:12;--c:#b3202a">6</span>
-      </h1>
+      <h1 id="title" class="title"></h1>
       <div class="printer" aria-hidden="true">
         <div class="slot"></div>
-        <div class="feed"><div class="strip">HO HO</div></div>
+        <div class="feed"><div id="strip" class="strip"></div></div>
       </div>
       <p class="sub"><span id="dot" class="dot"></span><span id="online">Checking printer…</span></p>
     </header>
+    <script>
+      // The theme goes on before the first paint, so nobody sees one party's title at another's.
+      // Called again once the whole page is there, and whenever the host changes the theme.
+      window.paintTheme = function (settings) {
+        var t = THEMES.resolve(settings), p = t.preset, $ = function (id) { return document.getElementById(id); };
+        var h = $('title');
+        h.innerHTML = THEMES.titleHtml(t.headline, p.page);
+        h.setAttribute('aria-label', t.headline);
+        h.style.setProperty('--fit', THEMES.titleFit(t.headline, 8.4));
+        document.title = t.headline;
+        $('strip').textContent = t.strip;
+        $('strip').classList.toggle('long', t.strip.length > 6);
+        $('snow').innerHTML = THEMES.particlesHtml(t, { n: 26, unit: 'px', scale: 1, slow: 1, drift: 30, driftUnit: 'px', fall: 105 });
+        if ($('hint')) $('hint').textContent = t.hint;
+        if ($('homehead')) $('homehead').textContent = p.home;
+        if ($('nobody')) $('nobody').textContent = p.nobody;
+        window.THEME_NOW = t;
+      };
+      paintTheme(window.THEME);
+    </script>
 
     <form id="codeform" class="hide">
       <label for="code">Enter the code on the printer</label>
-      <small>No code, no presents.</small>
+      <small id="hint"></small>
       <input id="code" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="32">
       <p id="codeerr"></p>
       <button type="submit">Let me in</button>
@@ -277,13 +306,30 @@
         <p id="hnote" role="status" aria-live="polite"></p>
         <h3>IN LINE</h3>
         <div id="hqueue"></div>
+        <h3>THEME</h3>
+        <div id="htheme">
+          <div id="tprev" class="title" aria-hidden="true"></div>
+          <label for="tpick">Party</label>
+          <select id="tpick"></select>
+          <label for="thead">Headline</label>
+          <input id="thead" type="text" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false">
+          <label for="tstrip">Paper strip (up to 8)</label>
+          <input id="tstrip" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false">
+          <label for="thint">Under the code box</label>
+          <input id="thint" type="text" maxlength="60" autocomplete="off">
+          <label for="tzip">Photo zip name</label>
+          <input id="tzip" type="text" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <small>Leave a box empty for the party's own. Guests see the change next time their page checks in; the wall within a few seconds.</small>
+          <button id="tsave" type="button">Save theme</button>
+          <p id="tnote" role="status" aria-live="polite"></p>
+        </div>
         <details><summary>Recent events</summary><div id="hevents"></div></details>
         <details id="hguestsbox"><summary>Who downloaded the photos</summary><div id="hguests"></div></details>
       </section>
 
       <section id="gallery">
-        <h2 id="galhead">THE NICE LIST</h2>
-        <p id="nobody" class="hide">Nothing yet. Somebody has to be first down the chimney.</p>
+        <h2 id="galhead"></h2>
+        <p id="nobody" class="hide"></p>
         <div id="grid"></div>
         <button id="getall" class="secondary hide" type="button" style="width:100%;margin-top:22px">Download every photo (zip)</button>
       </section>
@@ -365,7 +411,7 @@
 
 <div id="signup" class="hide">
   <form id="signform">
-    <h2>Take Christmas home</h2>
+    <h2 id="homehead">Take the photos home</h2>
     <p>Enter your name and number to download every photo in one zip.</p>
     <label for="sname">Name</label>
     <input id="sname" type="text" autocomplete="name" maxlength="60" required>
@@ -534,6 +580,12 @@
         maxRows = x.j.maxRows || maxRows;
         demo = !!x.j.demo;
         setHost(!!x.j.host);
+        // The host changed the theme: show it without a reload.
+        if (x.j.theme && JSON.stringify(x.j.theme) !== themeSeen) {
+          themeSeen = JSON.stringify(x.j.theme);
+          window.paintTheme(x.j.theme);
+          galleryHead();
+        }
         var inLine = x.j.queued ? ' ' + x.j.queued + ' photo' + (x.j.queued > 1 ? 's' : '') + ' safe in line.' : '';
         $('dot').className = x.j.paused ? 'dot' : 'dot ' + (x.j.online && !x.j.trouble ? 'on' : 'off');
         $('online').textContent = x.j.paused
@@ -1351,12 +1403,38 @@
 
   // 5x7 letters, one number per row, bit 4 is the left column.
   var BOOT_FONT = {
-    C: [14,17,16,16,16,17,14], H: [17,17,17,31,17,17,17], R: [30,17,17,30,20,18,17], I: [31,4,4,4,4,4,31],
-    S: [15,16,16,14,1,1,30], T: [31,4,4,4,4,4,4], M: [17,27,21,21,17,17,17], A: [14,17,17,31,17,17,17],
-    '2': [14,17,1,2,4,8,31], '0': [14,17,19,21,25,17,14], '6': [14,16,16,30,17,17,14]
+    A: [14,17,17,31,17,17,17], B: [30,17,17,30,17,17,30], C: [14,17,16,16,16,17,14], D: [30,17,17,17,17,17,30],
+    E: [31,16,16,30,16,16,31], F: [31,16,16,30,16,16,16], G: [14,17,16,23,17,17,15], H: [17,17,17,31,17,17,17],
+    I: [31,4,4,4,4,4,31], J: [7,2,2,2,2,18,12], K: [17,18,20,24,20,18,17], L: [16,16,16,16,16,16,31],
+    M: [17,27,21,21,17,17,17], N: [17,17,25,21,19,17,17], O: [14,17,17,17,17,17,14], P: [30,17,17,30,16,16,16],
+    Q: [14,17,17,17,21,18,13], R: [30,17,17,30,20,18,17], S: [15,16,16,14,1,1,30], T: [31,4,4,4,4,4,4],
+    U: [17,17,17,17,17,17,14], V: [17,17,17,17,17,10,4], W: [17,17,17,21,21,21,10], X: [17,17,10,4,10,17,17],
+    Y: [17,17,10,4,4,4,4], Z: [31,1,2,4,8,16,31],
+    '0': [14,17,19,21,25,17,14], '1': [4,12,4,4,4,4,14], '2': [14,17,1,2,4,8,31], '3': [31,2,4,2,1,17,14],
+    '4': [2,6,10,18,31,2,2], '5': [31,16,30,1,1,17,14], '6': [14,16,16,30,17,17,14], '7': [31,1,2,4,8,8,8],
+    '8': [14,17,17,14,17,17,14], '9': [14,17,17,15,1,1,14],
+    '!': [4,4,4,4,4,0,4], '?': [14,17,1,2,4,0,4], '.': [0,0,0,0,0,12,12], ',': [0,0,0,0,12,4,8],
+    '\'': [4,4,8,0,0,0,0], '-': [0,0,0,31,0,0,0], '&': [12,18,20,8,21,18,13], ':': [0,12,12,0,12,12,0],
+    '#': [10,10,31,10,31,10,10], '+': [0,4,4,31,4,4,0], '/': [1,1,2,4,8,16,16]
   };
-  var BOOT_LINES = ['CHRISTMAS', '2026'];
-  var BOOT_COLS = 53, BOOT_ROWS = 17;   // 9 letters across, two lines down
+  // The headline in at most two lines; anything the font lacks is left blank.
+  // CHRISTMAS 2026 comes out as it always did: 9 letters across (53 dots), two lines down.
+  var BOOT_LINES = [], BOOT_COLS = 53, BOOT_ROWS = 17;
+  function bootLayout() {
+    var words = window.THEME_NOW.headline.toUpperCase().split(' ').filter(Boolean), width = 9, lines;
+    words.forEach(function (w) { width = Math.max(width, w.length); });
+    for (;; width++) {
+      lines = [];
+      words.forEach(function (w) {
+        var last = lines.length - 1;
+        if (last >= 0 && lines[last].length + 1 + w.length <= width) lines[last] += ' ' + w; else lines.push(w);
+      });
+      if (lines.length <= 2) break;
+    }
+    BOOT_LINES = lines.length ? lines : [''];
+    BOOT_COLS = Math.max(53, width * 6 - 1);
+    BOOT_ROWS = BOOT_LINES.length * 10 - 3;
+  }
   var BOOT_CHIME = [783.99, 987.77, 1174.66, 1567.98];   // G5 B5 D6 G6, rising
   var audio = null, chimeOut = null, bootTimers = [];
 
@@ -1393,13 +1471,16 @@
     BOOT_LINES.forEach(function (text, line) {
       var x0 = Math.floor((BOOT_COLS - (text.length * 6 - 1)) / 2);
       text.split('').forEach(function (ch, n) {
-        BOOT_FONT[ch].forEach(function (bits, y) {
+        (BOOT_FONT[ch] || []).forEach(function (bits, y) {
           for (var x = 0; x < 5; x++) if (bits & (16 >> x)) dots(x0 + n * 6 + x, line * 10 + y, 1);
         });
       });
     });
-    // Bars either side of the year, in the two middle shades.
-    [['#606258', 13], ['#a8a898', 14]].forEach(function (bar) { c.fillStyle = bar[0]; dots(0, bar[1], 12); dots(BOOT_COLS - 12, bar[1], 12); });
+    // Bars either side of the last line (the year, at Christmas) in the two middle shades, when it leaves room for them.
+    var last = BOOT_LINES[BOOT_LINES.length - 1], y = (BOOT_LINES.length - 1) * 10 + 3;
+    if (Math.floor((BOOT_COLS - (last.length * 6 - 1)) / 2) >= 13) {
+      [['#606258', y], ['#a8a898', y + 1]].forEach(function (bar) { c.fillStyle = bar[0]; dots(0, bar[1], 12); dots(BOOT_COLS - 12, bar[1], 12); });
+    }
   }
 
   function bootStart() {
@@ -1409,6 +1490,7 @@
     chime(still ? 0.3 : 1.55);   // lands just after the wordmark stops
     try {
       var vw = window.innerWidth, vh = window.innerHeight;
+      bootLayout();
       var px = clamp(Math.floor(vw * 0.86 / BOOT_COLS), 2, 10);
       bootDraw(mark, px);
       // Everything sits on whole dots, the drop included.
@@ -1537,6 +1619,11 @@
 
   var photos = [];        // newest first: { id, rows, t }
   var known = null;       // null until the first load
+  var galleryCount = 0;
+  function galleryHead() {
+    var name = window.THEME_NOW.preset.gallery;
+    $('galhead').textContent = galleryCount ? name + ' (' + galleryCount + ')' : name;
+  }
   var cells = {};         // id -> button in the grid
   var tileCache = {};
 
@@ -1653,7 +1740,7 @@
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(small, pad, pad, W * s, rows * s);
       ctx.fillStyle = '#5f6354'; ctx.font = '700 22px ui-monospace, Menlo, monospace'; ctx.textAlign = 'center';
-      ctx.fillText('CHRISTMAS 2026', big.width / 2, big.height - pad * 0.9);
+      ctx.fillText(window.THEME_NOW.headline, big.width / 2, big.height - pad * 0.9);
       big.toBlob(function (blob) {
         var name = 'party-print-' + id + '.png';
         var file = null;
@@ -1688,7 +1775,8 @@
       known = keep;
       $('nobody').classList.toggle('hide', photos.length > 0);
       $('getall').classList.toggle('hide', !photos.length);
-      $('galhead').textContent = photos.length ? 'THE NICE LIST (' + photos.length + ')' : 'THE NICE LIST';
+      galleryCount = photos.length;
+      galleryHead();
     }).catch(function () {});
   }
 
@@ -1763,6 +1851,7 @@
 
   function paintHost(s) {
     hostState = s;
+    if (s.theme && !themeDirty) themeForm(s.theme);
     var pr = s.printer, gb = s.gameboy;
     var wifi = function (x) { return (x.rssi !== null ? ', wifi ' + x.rssi + ' dBm' : '') + (x.up !== null ? ', up ' + ago(x.up) : '') + (x.ip ? ', at ' + x.ip : ''); };
     var st = pr.st === null ? '' : ' (status 0x' + (pr.st < 16 ? '0' : '') + pr.st.toString(16).toUpperCase() + ')';
@@ -1824,6 +1913,49 @@
   $('htest').addEventListener('click', function () { hostDo('/api/host/test', 'Test page is in line.'); });
   $('hclear').addEventListener('click', function () {
     if (confirm('Throw away every photo waiting to print? (They stay in the gallery.)')) hostDo('/api/host/clear', 'Queue cleared.');
+  });
+
+  // ---------- host panel: theme ----------
+
+  var themeDirty = false;   // the host is typing: the panel's refresh leaves the boxes alone until they save
+  var zipDefault = 'party-photos';
+  THEMES.list.forEach(function (t) {
+    var o = document.createElement('option');
+    o.value = t.id; o.textContent = t.name;
+    $('tpick').appendChild(o);
+  });
+  function themeFromForm() {
+    return { theme: $('tpick').value, headline: $('thead').value.trim(), strip: $('tstrip').value.trim(), hint: $('thint').value.trim(), zipName: $('tzip').value.trim() };
+  }
+  // Placeholders show what an empty box means; the preview shows the title as guests will see it.
+  function themePreview() {
+    var t = THEMES.resolve(themeFromForm()), p = t.preset;
+    $('thead').placeholder = p.headline; $('tstrip').placeholder = p.strip; $('thint').placeholder = p.hint; $('tzip').placeholder = zipDefault;
+    $('tprev').innerHTML = THEMES.titleHtml(t.headline, p.page);
+    $('tprev').style.setProperty('--fit', THEMES.titleFit(t.headline, 12));
+  }
+  function themeForm(th) {
+    zipDefault = th.zipDefault || zipDefault;
+    $('tpick').value = th.theme; $('thead').value = th.headline || ''; $('tstrip').value = th.strip || '';
+    $('thint').value = th.hint || ''; $('tzip').value = th.zipName || '';
+    themePreview();
+  }
+  ['tpick', 'thead', 'tstrip', 'thint', 'tzip'].forEach(function (id) {
+    $(id).addEventListener(id === 'tpick' ? 'change' : 'input', function () { themeDirty = true; $('tnote').textContent = ''; themePreview(); });
+  });
+  themePreview();
+  $('tsave').addEventListener('click', function () {
+    $('tnote').textContent = 'One second…';
+    fetch(api('/api/host/theme'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(themeFromForm()) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j.error) throw new Error(j.error);
+        themeDirty = false;
+        themeForm(j.theme);
+        $('tnote').textContent = 'Saved. ' + THEMES.byId[j.theme.theme].name + ' it is.';
+        refreshInfo(); hostTick();
+      })
+      .catch(function (e) { $('tnote').textContent = e.message || 'That did not work.'; });
   });
 
   // ---------- photo booth: four shots from the phone's camera, printed as one strip ----------
@@ -1966,7 +2098,7 @@
     var x = strip.getContext('2d');
     x.fillStyle = '#fff'; x.fillRect(0, 0, strip.width, strip.height);
     boothShots.forEach(function (c, i) { x.drawImage(c, 0, BGAP + i * (BH + BGAP)); });
-    label(x, 'CHRISTMAS 2026', BW / 2, strip.height - BFOOT / 2, 60, BW - 60, '#000');
+    label(x, window.THEME_NOW.headline, BW / 2, strip.height - BFOOT / 2, 60, BW - 60, '#000');
     stopCamera();
     useSource(strip);   // same road as a chosen photo, so it can be printed or decorated
     boothDone = true;
@@ -1996,15 +2128,11 @@
   });
   window.addEventListener('pagehide', stopCamera);
 
-  // ---------- snow ----------
-  (function () {
-    var html = '';
-    for (var i = 0; i < 26; i++) {
-      html += '<i style="--x:' + (Math.random() * 100).toFixed(1) + '%;--s:' + (3 + Math.random() * 5).toFixed(1) + 'px;--t:' + (7 + Math.random() * 9).toFixed(1) +
-        's;--d:-' + (Math.random() * 16).toFixed(1) + 's;--w:' + (Math.random() * 60 - 30).toFixed(0) + 'px"></i>';
-    }
-    $('snow').innerHTML = html;
-  })();
+  // ---------- theme ----------
+  // Painted once already, straight after the title; this time the rest of the page is there too.
+  var themeSeen = JSON.stringify(window.THEME || null);
+  window.paintTheme(window.THEME);
+  galleryHead();
 
   // ---------- wiring ----------
 
