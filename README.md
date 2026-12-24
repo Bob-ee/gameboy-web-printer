@@ -39,7 +39,14 @@ device endpoints only accept requests from the LAN; the public site goes through
 
 Guests get a photo editor (crop, dither style, darkness, frames and text), a four-shot photo booth, a gallery
 with reprints, multi-strip prints for posters, and a zip of the night's photos. The host gets a separate key
-with pause, queue control and a diagnostics view of both boards. `/wall` is a display for a TV or iPad.
+with pause, queue control and a diagnostics view of both boards (online state, wifi signal, uptime, photos
+received from the Game Boy). `/wall` is a display for a TV or iPad.
+
+The party theme can be changed from the host panel without a restart: nine presets (Christmas, New Year's Eve,
+birthday, wedding, Halloween, game night, baby shower, graduation, plain) that set the title colors, a
+background particle effect and the default wording, plus a free-text headline. The relay writes the current
+theme into the page as it serves it, so the right title shows before a guest has entered the code, and the
+wall picks up a change on its next poll.
 
 ## Performance
 
@@ -47,6 +54,10 @@ A standard 160x144 print takes about 16.5 s end to end. A two-page 208-row print
 with the number of rows, so the remaining time is the print head itself rather than transfer. In a stress test
 with 7 jobs (4 from the Game Boy, 3 from a phone) submitted within 49 s, all 7 printed in order with no
 failures, back to back, in 2 min 6 s.
+
+At the party itself it printed 18 photos: 9 from the Game Boy Camera, 7 from phones and 2 reprints. One print
+was cut off when the printer stopped answering partway through. The relay put it back in line and it printed on
+the next attempt, so nothing was lost and nothing needed attention.
 
 Most of the improvement from the first working version came from the link clock. The Game Boy clocks the
 serial link at about 8 kHz (a 62 us half-period), and the first firmware copied that. The printer is a link
