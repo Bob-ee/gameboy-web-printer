@@ -30,7 +30,8 @@ Four of the nine party themes, as the title on the guest page.
 
 <img src="docs/screens/printer.jpg" width="420" alt="A print coming out of the Game Boy Printer">
 
-A real print: two Game Boy Camera photos on the Game Boy Printer.
+A real print. The top photo came from the Game Boy Camera. The bottom one was sent from a phone, with a frame
+and a prop added in the editor.
 
 ## Architecture
 
