@@ -7,6 +7,31 @@ on a Raspberry Pi sits in the middle and owns the queue.
 
 <img src="enclosure/backpack4-closed-link.png" width="420" alt="Backpack on the back of a Game Boy Color">
 
+## What it looks like
+
+These screenshots are from the relay running locally with the demo printer and sample photos, not from the
+party.
+
+<img src="docs/screens/wall.png" alt="Party wall on a TV">
+
+The party wall, meant for a TV. The newest print sits on the left as it comes out of the printer, with a
+"printing now" label while the job is on the printer. Older prints fill the grid, and the QR code in the corner
+opens the guest page with the code already filled in.
+
+<img src="docs/screens/phone.png" alt="Guest home page, photo editor and host panel on a phone">
+
+The phone pages. Left: the guest home page with recent prints. Middle: the editor with a frame and a prop on
+the preview, shown in the four shades it will print in. Right: the host panel, here with printing
+paused and three jobs in line, one of them from the Game Boy.
+
+<img src="docs/screens/themes.png" alt="Title bars for four party themes">
+
+Four of the nine party themes, as the title on the guest page.
+
+<img src="docs/screens/printer.jpg" width="420" alt="A print coming out of the Game Boy Printer">
+
+A real print: two Game Boy Camera photos on the Game Boy Printer.
+
 ## Architecture
 
 ```
