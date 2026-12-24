@@ -21,3 +21,6 @@ firmware-combo/src/secrets.h
 
 __pycache__/
 enclosure/review/*.npy
+
+# raw photos and videos, edited copies go out by hand
+media/
