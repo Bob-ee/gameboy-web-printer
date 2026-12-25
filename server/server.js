@@ -705,7 +705,7 @@ async function handle(req, res) {
   // comes in the X-Device-Key header (or ?key= from boards with older firmware). A wrong key counts toward the
   // same per-address lockout as wrong guest codes, and the answer is the same 404 as for a page that does not
   // exist. A right key is let through even from a locked-out address: at a party the boards share one public
-  // address with every guest's phone, and a 24-character key cannot be guessed ten tries at a time anyway.
+  // address with every guest's phone, and a long random key cannot be guessed ten tries at a time anyway.
   if (p.startsWith('/device/')) {
     if (!sameKey(req.headers['x-device-key'] || url.searchParams.get('key'), DEVICE_KEY)) {
       const ip = clientIp(req);
