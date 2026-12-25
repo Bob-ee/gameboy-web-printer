@@ -60,8 +60,9 @@ queues behind any phone photos already waiting.
 
 The relay converts phone photos to 2bpp Game Boy tile data (160 px wide, four shades, Floyd-Steinberg
 dithering, with other dither modes available in the editor), keeps the queue on disk so it survives restarts,
-and retries failed prints. A printer that isn't answering doesn't count against a job's retry budget. The
-device endpoints only accept requests from the LAN; the public site goes through a Cloudflare tunnel.
+and retries failed prints. A printer that isn't answering doesn't count against a job's retry budget. The public
+site goes through a Cloudflare tunnel. The boards normally reach the relay over the LAN, but they can also use
+the tunnel, so they work from another house (see [Taking it to another house](#taking-it-to-another-house)).
 
 Guests get a photo editor (crop, dither style, darkness, frames and text), a four-shot photo booth, a gallery
 with reprints, multi-strip prints for posters, and a zip of the night's photos. The host gets a separate key
@@ -145,13 +146,16 @@ is the console's own supply.
 PlatformIO, installed in a venv in the repo:
 
 ```sh
-cp firmware/src/secrets.example.h firmware/src/secrets.h        # wifi, relay address, DEVICE_KEY
+cp firmware/src/secrets.example.h firmware/src/secrets.h        # wifi, relay address, DEVICE_KEY, hotspot password
 cp firmware-gb/src/secrets.example.h firmware-gb/src/secrets.h
 
 PLATFORMIO_CORE_DIR="$PWD/.pio-core" .venv/bin/pio run -d firmware -t upload      # printer side
 PLATFORMIO_CORE_DIR="$PWD/.pio-core" .venv/bin/pio run -d firmware-gb -t upload   # Game Boy side
 PLATFORMIO_CORE_DIR="$PWD/.pio-core" .venv/bin/pio device monitor -d firmware     # 115200 baud
 ```
+
+The wifi and relay code both boards use is one library, [shared/board_net/](shared/board_net/), which each
+project pulls in with `lib_extra_dirs = ../shared` in its `platformio.ini`.
 
 Pin assignments are in each `src/config.h`. Clock and data were originally on GPIO 18 and 23. I moved them to 16
 and 25 to put more distance between the clock and the reply line on GPIO 19, since a solder bridge between those
@@ -169,6 +173,48 @@ the link speed search, and `r` reverts to stock speed.
 Game Boy side: `i` reports state and edge counts on each line, `l` enables per-packet logging, `t` uploads a test
 image with no console attached, `s` releases the reply line, `r` retries a pending upload. With the console on,
 GPIO 16 should read about 2.7 V and GPIO 25 about 0 V.
+
+## Taking it to another house
+
+The boards can go to a party somewhere else while the Pi stays at home. Two things have to change: which wifi
+the boards join, and how they reach the relay.
+
+**Relay over the internet.** Set `SERVER_URL` in both `secrets.h` files to the relay's public https address
+(the one guests use) instead of the Pi's LAN address, and flash. Requests then go through the Cloudflare tunnel.
+The board checks the certificate against the Mozilla root bundle built into the Arduino-ESP32 core (about 70 KB
+of flash), so a certificate change on Cloudflare's side doesn't need a reflash. The device key travels in an
+`X-Device-Key` header, inside the TLS connection. The same https address works at home too, so it can be left
+set; the LAN address only saves the trip out and back. The host panel shows which route each board is using.
+
+A wrong device key gets a 404 and counts toward the same per-address lockout as wrong guest codes. At a party the
+boards and every guest's phone share one public address, so a board flashed with the wrong key would lock the
+guests out after ten tries. Check the key at home first. A correct key is let through even from a locked-out
+address, so a guest typing wrong codes can't cut off the printer.
+
+**Wifi.** Each board keeps up to five networks in flash, plus the one in `secrets.h`, which is built in and
+can't be removed. On boot, and whenever it loses its network, it scans and tries the known networks that are
+in range, strongest first. There are two ways to add one:
+
+- From the host panel, before leaving: Board Wi-Fi, type the name and password, Send to boards. Each board
+  picks it up on its next check-in (the printer side within a second or two, the Game Boy side within 20 s),
+  saves it, stays on its current network, and reports back. The panel lists each board's saved networks and
+  which one it's on, with a Forget button for each saved one. The relay keeps a pending network in memory only,
+  until both boards have it or for 24 hours. Passwords are never written to disk, logged or sent back to a page.
+- At the party: if a board finds no known network for 30 s after starting, it starts a setup hotspot,
+  `GBPrinter-Setup-PRN` on the printer side and `GBPrinter-Setup-GB` on the Game Boy side, with the WPA2
+  password `SETUP_AP_PASSWORD` from `secrets.h`. Joining it from a phone should bring up the setup page by
+  itself; if not, open `http://192.168.4.1`. The page lists the networks it can see, takes a name and password,
+  saves them and restarts the board. It also lists saved networks with Forget buttons. With nobody on the
+  hotspot the board keeps looking for known networks, and after 5 min it leaves setup mode for a full round of
+  tries, so a router that was slow to start up gets found.
+
+The hotspot only runs while the board has no working network. On the Game Boy side, scans, connection attempts,
+flash writes and the restart after saving all wait until the link cable has been quiet for 300 ms, and none of
+it touches the link interrupt.
+
+Limits: the ESP32 only does 2.4 GHz. A router that runs 2.4 and 5 GHz under one name is fine, a 5 GHz-only
+network won't show up. Networks that need a sign-in page in a browser (hotels, some guest networks) won't work,
+and neither will WPA2-Enterprise.
 
 ## Enclosures
 
