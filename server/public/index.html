@@ -151,12 +151,13 @@
   #host details { margin-top: 10px; border-top: 1px dashed #0002; }
   #host summary { font-weight: 700; cursor: pointer; padding: 8px 0 6px; }
   #host details p { color: var(--muted); }
-  #htheme label { display: block; font-weight: 700; margin-top: 8px; }
-  #htheme input, #htheme select {
+  #htheme label, #hwform label { display: block; font-weight: 700; margin-top: 8px; }
+  #htheme input, #htheme select, #hwform input {
     display: block; width: 100%; margin-top: 3px; font: inherit; font-size: 16px; font-weight: 400; padding: 8px;
     border: 2px solid var(--lcd-dark); border-radius: 8px; background: #fff; color: var(--ink);
   }
-  #htheme small { display: block; color: var(--muted); margin-top: 6px; }
+  #htheme small, #hwform small { display: block; color: var(--muted); margin-top: 6px; }
+  #wsend { width: 100%; margin-top: 10px; padding: 11px 4px; font-size: 13px; }
   #tprev { font-size: calc(24px * var(--fit, 1)); text-align: center; padding: 12px 0 4px; overflow: hidden; }
   #tnote { min-height: 18px; margin: 6px 0 0 !important; color: var(--muted); }
   #tsave { width: 100%; margin-top: 10px; padding: 11px 4px; font-size: 13px; }
@@ -322,6 +323,18 @@
           <small>Leave a box empty for the party's own. Guests see the change next time their page checks in; the wall within a few seconds.</small>
           <button id="tsave" type="button">Save theme</button>
           <p id="tnote" role="status" aria-live="polite"></p>
+        </div>
+        <h3>BOARD WI-FI</h3>
+        <div id="hwboards"></div>
+        <div id="hwsaved"></div>
+        <div id="hwform">
+          <label for="wssid">Network name</label>
+          <input id="wssid" type="text" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <label for="wpass">Password</label>
+          <input id="wpass" type="password" maxlength="63" autocomplete="new-password" autocapitalize="off" spellcheck="false">
+          <small>Both boards save it for next time and stay on the network they are on now. They try saved networks, strongest first, when they start up or lose their network. 2.4 GHz only. A board with no known network in reach starts its own setup hotspot after 30 seconds.</small>
+          <button id="wsend" type="button">Send to boards</button>
+          <p id="wnote" role="status" aria-live="polite"></p>
         </div>
         <details><summary>Recent events</summary><div id="hevents"></div></details>
         <details id="hguestsbox"><summary>Who downloaded the photos</summary><div id="hguests"></div></details>
@@ -1853,7 +1866,7 @@
     hostState = s;
     if (s.theme && !themeDirty) themeForm(s.theme);
     var pr = s.printer, gb = s.gameboy;
-    var wifi = function (x) { return (x.rssi !== null ? ', wifi ' + x.rssi + ' dBm' : '') + (x.up !== null ? ', up ' + ago(x.up) : '') + (x.ip ? ', at ' + x.ip : ''); };
+    var wifi = function (x) { return (x.rssi !== null ? ', wifi ' + x.rssi + ' dBm' : '') + (x.up !== null ? ', up ' + ago(x.up) : '') + (x.ip ? ', at ' + x.ip : '') + (x.route === 'internet' ? ' (over the internet)' : x.route === 'lan' ? ' (LAN)' : ''); };
     var st = pr.st === null ? '' : ' (status 0x' + (pr.st < 16 ? '0' : '') + pr.st.toString(16).toUpperCase() + ')';
     hostList('hread', [
       ['Printing: ' + (s.paused ? 'PAUSED by you. Photos keep lining up.' : 'running')],
@@ -1875,7 +1888,58 @@
       return q.state === 'printing' ? [text] : [text, 'Cancel', function () { hostDo('/api/host/cancel/' + q.id, 'Taken out of the line.'); }];
     }), 'Nothing in line.');
     hostList('hevents', s.events.map(function (e) { return [new Date(e.t).toLocaleTimeString() + '  ' + e.text]; }), 'Nothing has happened yet.');
+    if (s.wifi) paintWifi(s.wifi);
   }
+
+  // ---------- host panel: board wifi ----------
+  // The boards report their saved network names (never passwords); new ones go out on each board's next check-in.
+
+  function paintWifi(w) {
+    var names = { printer: 'Printer bridge', gameboy: 'Game Boy bridge' };
+    var q = function (n) { return '"' + n + '"'; };
+    var lines = ['printer', 'gameboy'].map(function (b) {
+      var x = w[b];
+      if (!x) return [names[b] + ': no wifi report (not seen yet, or older firmware)'];
+      var saved = x.saved.length ? x.saved.map(q).join(', ') : 'none';
+      return [names[b] + ': ' + (x.current ? 'on ' + q(x.current) : 'not connected') + '. Saved: ' + saved + (x.builtin ? '; built in: ' + q(x.builtin) : '') + '.'];
+    });
+    w.pending.forEach(function (c) {
+      lines.push([(c.op === 'add' ? 'Sending ' : 'Forgetting ') + q(c.ssid) + ', waiting for the ' +
+        c.waiting.map(function (b) { return b === 'printer' ? 'printer' : 'Game Boy'; }).join(' and ') + ' bridge' + (c.waiting.length > 1 ? 's' : '') + ' (' + ago(c.age) + ')']);
+    });
+    hostList('hwboards', lines);
+    // One Forget per saved name, whichever board has it. Built-in networks cannot be removed.
+    var all = [];
+    ['printer', 'gameboy'].forEach(function (b) {
+      if (w[b]) w[b].saved.forEach(function (n) { if (all.indexOf(n) < 0) all.push(n); });
+    });
+    hostList('hwsaved', all.map(function (n) {
+      return [q(n), 'Forget', function () {
+        if (!confirm('Tell both boards to forget ' + q(n) + '?')) return;
+        sendWifi({ op: 'forget', ssid: n }, 'Both boards will forget ' + q(n) + ' on their next check-in.');
+      }];
+    }), 'No saved networks yet (only the built-in one).');
+  }
+
+  function sendWifi(body, done) {
+    $('wnote').textContent = 'One second…';
+    return fetch(api('/api/host/wifi'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j.error) throw new Error(j.error);
+        $('wnote').textContent = done;
+        hostTick();
+        return true;
+      })
+      .catch(function (e) { $('wnote').textContent = e.message || 'That did not work.'; return false; });
+  }
+  $('wsend').addEventListener('click', function () {
+    var ssid = $('wssid').value, pass = $('wpass').value;
+    if (!ssid.trim()) { $('wnote').textContent = 'Type the network name first.'; return; }
+    sendWifi({ op: 'add', ssid: ssid, password: pass }, 'Sent. Each board saves it on its next check-in (within about 25 seconds).').then(function (ok) {
+      if (ok) { $('wssid').value = ''; $('wpass').value = ''; }
+    });
+  });
 
   function loadGuests() {
     fetch(api('/api/host/guests')).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
