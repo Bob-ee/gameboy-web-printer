@@ -98,8 +98,8 @@ const queue = []; // ids waiting for the printer
 let waiter = null; // the ESP32's parked long-poll
 let deviceLastSeen = Date.now(); // assume the ESP32 is about to reconnect, so the demo printer waits a minute after a restart
 let deviceEverSeen = false; // the line above is a white lie; this one is for the host's diagnostics
-const bridge = { rssi: null, up: null, st: null, ip: '' }; // what the printer bridge last said about itself
-const gameboy = { seen: 0, rssi: null, up: null, ip: '', photos: 0, lastPhoto: 0, quietLogged: true }; // the second ESP32, the one a real Game Boy prints to
+const bridge = { rssi: null, up: null, st: null, ip: '', route: '' }; // what the printer bridge last said about itself
+const gameboy = { seen: 0, rssi: null, up: null, ip: '', route: '', photos: 0, lastPhoto: 0, quietLogged: true }; // the second ESP32, the one a real Game Boy prints to
 // It pings every 20 s while idle, so a minute without word means it is off or out of wifi range.
 const gameboyOnline = () => Date.now() - gameboy.seen < 60000;
 let paused = false; // the host can stop jobs going to the printer; photos keep queueing
@@ -118,6 +118,77 @@ const lastSubmit = new Map(); // ip -> time
 const wrongCodes = new Map(); // ip -> { count, until }
 const WRONG_CODE_LIMIT = 10;
 const WRONG_CODE_WINDOW_MS = 10 * 60 * 1000;
+
+// Too many wrong codes (guest, host or device key) from one address shuts that address out for a while.
+function lockedOut(ip, now) {
+  const w = wrongCodes.get(ip);
+  return !!w && now <= w.until && w.count >= WRONG_CODE_LIMIT;
+}
+function countWrongCode(ip, now) {
+  let w = wrongCodes.get(ip);
+  if (w && now > w.until) w = undefined;
+  wrongCodes.set(ip, { count: (w ? w.count : 0) + 1, until: w ? w.until : now + WRONG_CODE_WINDOW_MS });
+}
+
+// ---- board wifi ----
+// The host can send a wifi network to both boards. Each board keeps up to five in its own flash and tries them,
+// strongest first, the next time it boots or loses its network. Commands wait here, in memory only, until each
+// board has confirmed it, or for a day. Passwords are never written to disk, logged, or sent back to a page.
+const BOARDS = ['printer', 'gameboy'];
+const WIFI_CMD_MS = 24 * 60 * 60 * 1000;
+const wifiCmds = []; // { id, op: 'add'|'forget', ssid, password, created, waiting: Set of board names }
+// What each board last said about its wifi: only boards with the new firmware report this.
+const boardWifi = { printer: null, gameboy: null }; // { current, rssi, saved: [], builtin, t }
+
+// A board with the new firmware sends wv=1 and its wifi state; an ack for the command it applied last time
+// (wack=<id>, wres=<result>) comes along with it.
+function noteBoardWifi(board, url) {
+  if (url.searchParams.get('wv') !== '1') {
+    boardWifi[board] = null;
+    return false;
+  }
+  const ssid = (v) => String(v || '').slice(0, 64);
+  boardWifi[board] = {
+    current: ssid(url.searchParams.get('wnet')),
+    rssi: numFrom(url, 'rssi', -200, 0),
+    saved: url.searchParams.getAll('wsaved').slice(0, 8).map(ssid),
+    builtin: ssid(url.searchParams.get('wbuiltin')),
+    t: Date.now(),
+  };
+  const ack = url.searchParams.get('wack');
+  const cmd = ack && wifiCmds.find((c) => c.id === ack);
+  if (cmd && cmd.waiting.has(board)) {
+    cmd.waiting.delete(board);
+    const res = String(url.searchParams.get('wres') || 'ok').slice(0, 20);
+    const name = board === 'printer' ? 'printer bridge' : 'Game Boy bridge';
+    const what = cmd.op === 'add' ? 'saved' : 'forgot';
+    const why = { full: 'it has five saved already', builtin: 'that one is built in', notfound: 'it did not have it', bad: 'name or password not accepted' };
+    logEvent(res === 'ok' ? `${name} ${what} wifi network "${cmd.ssid}"` : `${name} did not ${cmd.op} wifi network "${cmd.ssid}": ${why[res] || res}`);
+    if (!cmd.waiting.size) wifiCmds.splice(wifiCmds.indexOf(cmd), 1);
+  }
+  return true;
+}
+
+// The oldest command this board has not confirmed, as a response header. URL-encoded so any characters in a
+// name or password survive; the board decodes it. Old firmware never asks (no wv=1) and never gets one.
+function wifiHeaders(board) {
+  if (!boardWifi[board]) return {};
+  const cmd = wifiCmds.find((c) => c.waiting.has(board));
+  if (!cmd) return {};
+  const enc = encodeURIComponent;
+  return { 'X-Wifi': `id=${cmd.id}&op=${cmd.op}&ssid=${enc(cmd.ssid)}` + (cmd.op === 'add' ? `&pass=${enc(cmd.password)}` : '') };
+}
+
+// For the host panel: names only.
+function wifiStatus() {
+  const now = Date.now();
+  const board = (b) => (boardWifi[b] ? { current: boardWifi[b].current, saved: boardWifi[b].saved, builtin: boardWifi[b].builtin, age: Math.round((now - boardWifi[b].t) / 1000) } : null);
+  return {
+    printer: board('printer'),
+    gameboy: board('gameboy'),
+    pending: wifiCmds.map((c) => ({ id: c.id, op: c.op, ssid: c.ssid, waiting: [...c.waiting], age: Math.round((now - c.created) / 1000) })),
+  };
+}
 
 const deviceOnline = () => Date.now() - deviceLastSeen < 60000;
 const printerOnline = () => demo || deviceOnline();
@@ -157,6 +228,11 @@ function numFrom(url, name, lo, hi) {
   return Number.isFinite(n) && n >= lo && n <= hi ? Math.round(n) : null;
 }
 const lanIp = (req) => String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+// A board can reach the relay over the LAN or, from another house, through the Cloudflare tunnel. Through the
+// tunnel the socket address is cloudflared's, so show the address Cloudflare saw instead.
+const viaTunnel = (req) => !!(req.headers['cf-connecting-ip'] || req.headers['cf-ray']);
+const deviceIp = (req) => String(req.headers['cf-connecting-ip'] || lanIp(req)).slice(0, 64);
+const deviceRoute = (req) => (viaTunnel(req) ? 'internet' : 'lan');
 
 function send(res, code, body, headers = {}) {
   const isBuf = Buffer.isBuffer(body);
@@ -578,7 +654,7 @@ setInterval(wakeWaiter, 1000).unref();
 
 function handOut(res) {
   const job = takeNext();
-  send(res, 200, job.tiles, { 'X-Job-Id': job.id, 'X-Exposure': String(job.exposure), 'X-Demo': demo && !printerAnswering ? '1' : '0' });
+  send(res, 200, job.tiles, { 'X-Job-Id': job.id, 'X-Exposure': String(job.exposure), 'X-Demo': demo && !printerAnswering ? '1' : '0', ...wifiHeaders('printer') });
 }
 
 setInterval(() => {
@@ -593,6 +669,12 @@ setInterval(() => {
   for (const [ip, t] of lastSubmit) if (now - t > 60000) lastSubmit.delete(ip);
   for (const [token, until] of zipTokens) if (now > until) zipTokens.delete(token);
   for (const [ip, w] of wrongCodes) if (now > w.until) wrongCodes.delete(ip);
+  for (let i = wifiCmds.length - 1; i >= 0; i--) {
+    if (now - wifiCmds[i].created > WIFI_CMD_MS) {
+      logEvent(`gave up sending wifi network "${wifiCmds[i].ssid}" to the ${[...wifiCmds[i].waiting].join(' and ')} bridge`);
+      wifiCmds.splice(i, 1);
+    }
+  }
   if (gameboy.seen && !gameboy.quietLogged && !gameboyOnline()) {
     gameboy.quietLogged = true;
     logEvent('Game Boy bridge went quiet (switched off or out of wifi range?)');
@@ -619,18 +701,29 @@ async function handle(req, res) {
     return send(res, 200, fs.readFileSync(TIDBITS_JS, 'utf8'), { 'Content-Type': 'text/javascript; charset=utf-8' });
   }
 
-  // Device endpoints: LAN only. Anything arriving through the Cloudflare tunnel is refused.
+  // Device endpoints: the boards, over the LAN or through the Cloudflare tunnel from another house. The key
+  // comes in the X-Device-Key header (or ?key= from boards with older firmware). A wrong key counts toward the
+  // same per-address lockout as wrong guest codes, and the answer is the same 404 as for a page that does not
+  // exist. A right key is let through even from a locked-out address: at a party the boards share one public
+  // address with every guest's phone, and a 24-character key cannot be guessed ten tries at a time anyway.
   if (p.startsWith('/device/')) {
-    if (req.headers['cf-connecting-ip'] || req.headers['cf-ray'] || !sameKey(url.searchParams.get('key'), DEVICE_KEY)) {
+    if (!sameKey(req.headers['x-device-key'] || url.searchParams.get('key'), DEVICE_KEY)) {
+      const ip = clientIp(req);
+      const now = Date.now();
+      if (!lockedOut(ip, now)) {
+        countWrongCode(ip, now);
+        if (lockedOut(ip, now)) logEvent(`too many wrong keys from ${ip}: locked out for a while`);
+      }
       return send(res, 404, 'not found');
     }
     // Only the printer bridge's own two calls count as "the printer bridge is online".
     // The Game Boy bridge uses this same door and must not make the printer look alive.
     if (p === '/device/next' || p === '/device/done') {
-      if (!deviceEverSeen || !deviceOnline()) logEvent('printer bridge connected');
+      if (!deviceEverSeen || !deviceOnline()) logEvent(`printer bridge connected (${deviceRoute(req) === 'lan' ? 'LAN' : 'over the internet'})`);
       deviceLastSeen = Date.now();
       deviceEverSeen = true;
-      bridge.ip = lanIp(req);
+      bridge.ip = deviceIp(req);
+      bridge.route = deviceRoute(req);
     }
 
     if (req.method === 'GET' && p === '/device/next') {
@@ -638,6 +731,7 @@ async function handle(req, res) {
       bridge.rssi = numFrom(url, 'rssi', -200, 0);
       bridge.up = numFrom(url, 'up', 0, 1e9);
       bridge.st = numFrom(url, 'st', 0, 255);
+      noteBoardWifi('printer', url);
       // A job still marked printing means the ESP32 restarted mid-print.
       for (const job of [...jobs.values()]) {
         if (job.state === 'printing') failJob(job, 'The printer bridge restarted during this print.');
@@ -649,23 +743,24 @@ async function handle(req, res) {
       // With the demo printer on, the job still goes to the ESP32, which pretends to print it.
       if (!printerAnswering && !demo) {
         trouble = 'missing';
-        const t = setTimeout(() => send(res, 204, ''), 5000);
+        const t = setTimeout(() => send(res, 204, '', wifiHeaders('printer')), 5000);
         req.on('close', () => clearTimeout(t));
         return;
       }
       if (trouble === 'missing') trouble = '';
       if (jobReady()) return handOut(res);
       if (waiter) waiter(); // release an older parked poll
+      if (wifiHeaders('printer')['X-Wifi']) return send(res, 204, '', wifiHeaders('printer')); // a wifi command first
       const timer = setTimeout(() => {
         waiter = null;
-        send(res, 204, '');
+        send(res, 204, '', wifiHeaders('printer'));
       }, LONG_POLL_MS);
       waiter = () => {
         clearTimeout(timer);
         if (res.writableEnded || res.destroyed) return;
         // The demo printer may have been switched off while this poll was parked with no printer attached.
         if (jobReady() && (printerAnswering || demo)) handOut(res);
-        else send(res, 204, '');
+        else send(res, 204, '', wifiHeaders('printer'));
       };
       const mine = waiter;
       req.on('close', () => {
@@ -698,7 +793,8 @@ async function handle(req, res) {
       }
       gameboy.seen = Date.now();
       gameboy.quietLogged = false;
-      gameboy.ip = lanIp(req);
+      gameboy.ip = deviceIp(req);
+      gameboy.route = deviceRoute(req);
       const r = enqueue(req, tiles, exposureFrom(url), 'gameboy');
       if (r.code === 200) {
         gameboy.photos++;
@@ -707,15 +803,18 @@ async function handle(req, res) {
       return send(res, r.code, r.code === 200 ? { ok: true, id: r.id } : r);
     }
 
-    // "Still here" from the Game Boy bridge.
+    // "Still here" from the Game Boy bridge. The answer carries a wifi command for it, if one is waiting.
     if (req.method === 'GET' && p === '/device/ping') {
       if (url.searchParams.get('who') === 'gameboy') {
-        if (Date.now() - gameboy.seen > 60000) logEvent('Game Boy bridge checked in');
+        if (Date.now() - gameboy.seen > 60000) logEvent(`Game Boy bridge checked in (${deviceRoute(req) === 'lan' ? 'LAN' : 'over the internet'})`);
         gameboy.seen = Date.now();
         gameboy.quietLogged = false;
-        gameboy.ip = lanIp(req);
+        gameboy.ip = deviceIp(req);
+        gameboy.route = deviceRoute(req);
         gameboy.rssi = numFrom(url, 'rssi', -200, 0);
         gameboy.up = numFrom(url, 'up', 0, 1e9);
+        noteBoardWifi('gameboy', url);
+        return send(res, 200, { ok: true }, wifiHeaders('gameboy'));
       }
       return send(res, 200, { ok: true });
     }
@@ -725,15 +824,13 @@ async function handle(req, res) {
   if (p.startsWith('/api/')) {
     const ip = clientIp(req);
     const now = Date.now();
-    let wrong = wrongCodes.get(ip);
-    if (wrong && now > wrong.until) wrong = undefined;
-    if (wrong && wrong.count >= WRONG_CODE_LIMIT) {
+    if (lockedOut(ip, now)) {
       return send(res, 429, { error: 'Too many wrong codes. Try again in a few minutes.' });
     }
     if (!url.searchParams.get('k')) return send(res, 403, { error: 'Enter the code on the printer.' }); // no guess made
     const isHost = hostKeyOk(url.searchParams.get('k'));
     if (!isHost && !guestKeyOk(url.searchParams.get('k'))) {
-      wrongCodes.set(ip, { count: (wrong ? wrong.count : 0) + 1, until: wrong ? wrong.until : now + WRONG_CODE_WINDOW_MS });
+      countWrongCode(ip, now);
       return send(res, 403, { error: 'That code is not right. Check the code on the printer.' });
     }
 
@@ -754,8 +851,9 @@ async function handle(req, res) {
           demo,
           paused,
           trouble,
-          printer: { online: deviceOnline() && deviceEverSeen, lastSeen: deviceEverSeen ? secs(deviceLastSeen) : null, answering: printerAnswering, rssi: bridge.rssi, up: bridge.up, st: bridge.st, ip: bridge.ip },
-          gameboy: { online: gameboyOnline(), lastSeen: gameboy.seen ? secs(gameboy.seen) : null, rssi: gameboy.rssi, up: gameboy.up, ip: gameboy.ip, photos: gameboy.photos, lastPhoto: gameboy.lastPhoto ? secs(gameboy.lastPhoto) : null },
+          printer: { online: deviceOnline() && deviceEverSeen, lastSeen: deviceEverSeen ? secs(deviceLastSeen) : null, answering: printerAnswering, rssi: bridge.rssi, up: bridge.up, st: bridge.st, ip: bridge.ip, route: bridge.route },
+          gameboy: { online: gameboyOnline(), lastSeen: gameboy.seen ? secs(gameboy.seen) : null, rssi: gameboy.rssi, up: gameboy.up, ip: gameboy.ip, route: gameboy.route, photos: gameboy.photos, lastPhoto: gameboy.lastPhoto ? secs(gameboy.lastPhoto) : null },
+          wifi: wifiStatus(),
           queue: printing.concat(queue).map((id) => {
             const j = jobs.get(id);
             return { id, state: j.state, rows: j.tiles ? j.tiles.length / BYTES_PER_ROW : 0, tries: j.tries, msg: j.msg, source: j.source, age: secs(j.created) };
@@ -800,6 +898,34 @@ async function handle(req, res) {
         theme = next;
         logEvent(`theme set to ${THEMES.byId[theme.theme].name}: ${THEMES.resolve(theme).headline}`);
         return send(res, 200, { ok: true, theme: { ...theme, zipDefault: ZIP_NAME_DEFAULT } });
+      }
+
+      // A wifi network for both boards to save, or one for them to forget. Body: { op, ssid, password }.
+      if (req.method === 'POST' && p === '/api/host/wifi') {
+        let body;
+        try {
+          body = JSON.parse((await readBody(req, 2000)).toString('utf8'));
+        } catch {
+          return send(res, 400, { error: 'That did not come through. Try again.' });
+        }
+        const op = body && body.op === 'forget' ? 'forget' : 'add';
+        const ssid = String((body && body.ssid) || '');
+        const password = op === 'add' ? String((body && body.password) || '') : '';
+        if (!ssid.trim() || Buffer.byteLength(ssid) > 32 || /[\x00-\x1f]/.test(ssid)) return send(res, 400, { error: 'A network name is 1 to 32 characters.' });
+        if (password && (password.length < 8 || password.length > 63 || /[^\x20-\x7e]/.test(password))) {
+          return send(res, 400, { error: 'A wifi password is 8 to 63 characters (leave it empty for an open network).' });
+        }
+        // A newer command for the same network replaces any older one still waiting.
+        for (let i = wifiCmds.length - 1; i >= 0; i--) if (wifiCmds[i].ssid === ssid) wifiCmds.splice(i, 1);
+        wifiCmds.push({ id: crypto.randomBytes(4).toString('hex'), op, ssid, password, created: now, waiting: new Set(BOARDS) });
+        logEvent(op === 'add' ? `wifi network "${ssid}" queued for both bridges` : `both bridges asked to forget wifi network "${ssid}"`);
+        // The printer bridge's poll may be parked for up to 25 s: answer it now so the command goes straight out.
+        if (waiter) {
+          const w = waiter;
+          waiter = null;
+          w();
+        }
+        return send(res, 200, { ok: true, wifi: wifiStatus() });
       }
 
       if (req.method === 'POST' && p === '/api/host/test') {
