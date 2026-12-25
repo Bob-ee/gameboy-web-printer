@@ -2,6 +2,10 @@
 // Pulls print jobs from the relay on the Raspberry Pi and feeds them to a real
 // Game Boy Printer over the link cable.
 //
+// Wifi: up to five saved networks plus the one in secrets.h. With none in
+// reach for 30 s it starts the setup hotspot "GBPrinter-Setup-PRN" (password
+// SETUP_AP_PASSWORD); see shared/board_net/src/board_wifi.h.
+//
 // Serial console (115200 baud) for bring-up:
 //   s = ask the printer for its status (wiring check, prints nothing)
 //   t = print a test pattern
@@ -18,9 +22,17 @@
 #include <Preferences.h>
 #include <WiFi.h>
 
+#include "board_wifi.h"
 #include "config.h"
 #include "gb_printer.h"
+#include "relay_client.h"
 #include "secrets.h"
+
+#ifndef SETUP_AP_PASSWORD
+#warning "SETUP_AP_PASSWORD is not set in secrets.h; the setup hotspot uses the default password from main.cpp"
+#define SETUP_AP_PASSWORD "gameboy-printer"
+#endif
+static_assert(sizeof(SETUP_AP_PASSWORD) - 1 >= 8, "SETUP_AP_PASSWORD needs at least 8 characters (WPA2)");
 
 static GBPrinter printer;
 static uint8_t* tiles = nullptr;
@@ -147,44 +159,17 @@ static void testPrint() {
   Serial.println(ok ? "Done." : printer.lastError());
 }
 
-static void connectWifi() {
-  if (WiFi.status() == WL_CONNECTED) return;
-  Serial.printf("Joining wifi \"%s\"", WIFI_SSID);
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; ++i) {
-    delay(500);
-    Serial.print(".");
-  }
-  if (WiFi.status() == WL_CONNECTED) {
-    Serial.printf(" connected, IP %s\n", WiFi.localIP().toString().c_str());
-  } else {
-    Serial.println(" failed, will retry.");
-  }
-}
-
-static String urlEncode(const char* s) {
-  String out;
-  char hex[4];
-  for (; *s; ++s) {
-    if (isalnum((unsigned char)*s)) out += *s;
-    else {
-      snprintf(hex, sizeof(hex), "%%%02X", (unsigned char)*s);
-      out += hex;
-    }
-  }
-  return out;
-}
-
+// Tried a few times: if the relay never hears about a finished print it hands the job out again.
 static void reportDone(const String& jobId, bool ok, const char* msg) {
-  HTTPClient http;
-  String url = String(SERVER_URL) + "/device/done?key=" + DEVICE_KEY + "&id=" + jobId +
-               "&ok=" + (ok ? "1" : "0") + "&msg=" + urlEncode(msg);
-  http.begin(url);
-  http.setTimeout(10000);
-  int code = http.POST("");
-  if (code != 200) Serial.printf("Could not report result to relay (HTTP %d)\n", code);
-  http.end();
+  for (int attempt = 1; attempt <= 3; ++attempt) {
+    HTTPClient http;
+    relayStart(http, "/device/done?id=" + jobId + "&ok=" + (ok ? "1" : "0") + "&msg=" + relayUrlEncode(msg), 15000);
+    int code = http.POST("");
+    http.end();
+    if (code == 200) return;
+    Serial.printf("Could not report result to relay (HTTP %d)%s\n", code, attempt < 3 ? ", trying again" : "");
+    if (attempt < 3) delay(2000);
+  }
 }
 
 // Long-polls the relay. It holds the request open until a job arrives or ~25s pass.
@@ -198,22 +183,27 @@ static void pollRelay() {
     lastReady = ready;
   }
   HTTPClient http;
-  // The extras (wifi signal, uptime, printer status byte) are only for the host's diagnostics page.
-  http.begin(String(SERVER_URL) + "/device/next?key=" + DEVICE_KEY + "&ready=" + ready +
-             "&rssi=" + WiFi.RSSI() + "&up=" + (millis() / 1000) + "&st=" + st);
-  http.setTimeout(35000);
-  const char* wanted[] = {"X-Job-Id", "X-Exposure", "X-Demo"};
-  http.collectHeaders(wanted, 3);
+  // The extras (wifi signal, uptime, printer status byte, saved networks) are for the host's panel.
+  // The relay holds the request for up to 25 s, so the timeout has to be longer than that.
+  relayStart(http, "/device/next?ready=" + String(ready) + "&rssi=" + WiFi.RSSI() + "&up=" + (millis() / 1000) +
+                       "&st=" + st + relayWifiQuery(),
+             35000);
+  const char* wanted[] = {"X-Job-Id", "X-Exposure", "X-Demo", "X-Wifi"};
+  http.collectHeaders(wanted, 4);
   int code = http.GET();
+  String wifiCmd = http.header("X-Wifi");  // a network from the host's panel, saved for next time
 
   if (code == 204) {  // nothing queued
     http.end();
+    relayWifiCommand(wifiCmd);
     return;
   }
   if (code != 200) {
-    Serial.printf("Relay poll failed (HTTP %d)\n", code);
+    if (code == 404) Serial.println("Relay refused the request (HTTP 404): check DEVICE_KEY and SERVER_URL.");
+    else Serial.printf("Relay poll failed (HTTP %d)\n", code);
     http.end();
-    delay(5000);
+    // A wrong key counts toward the relay's lockout for this address, which at a party is everyone's.
+    delay(code == 404 ? 30000 : 5000);
     return;
   }
 
@@ -245,6 +235,7 @@ static void pollRelay() {
   }
   http.end();
   led(false);
+  relayWifiCommand(wifiCmd);
   if (got != len) {
     reportDone(jobId, false, "download from relay was cut short");
     return;
@@ -298,7 +289,15 @@ void setup() {
     useSpeed(half, gap, false);
   }
   checkPrinter();
-  connectWifi();
+  BoardWifiConfig wifi;
+  wifi.builtinSsid = WIFI_SSID;
+  wifi.builtinPassword = WIFI_PASSWORD;
+  wifi.apSsid = "GBPrinter-Setup-PRN";
+  wifi.apPassword = SETUP_AP_PASSWORD;
+  wifi.boardName = "Printer side";
+  BoardWifi::begin(wifi);
+  relayBegin(SERVER_URL, DEVICE_KEY);
+  Serial.printf("Free heap %u bytes, largest block %u\n", (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
 }
 
 void loop() {
@@ -314,8 +313,9 @@ void loop() {
     uint8_t st;
     if (printer.probe(&st)) findSpeed();
   }
-  if (WiFi.status() != WL_CONNECTED) {
-    connectWifi();
+  BoardWifi::loop();
+  if (!BoardWifi::connected()) {
+    delay(5);
     return;
   }
   pollRelay();

@@ -7,6 +7,11 @@
 // so the Game Boy is answered on time no matter what the main loop is doing.
 // The main loop only logs, blinks and talks to the relay.
 //
+// Wifi: up to five saved networks plus the one in secrets.h. With none in
+// reach for 30 s it starts the setup hotspot "GBPrinter-Setup-GB" (password
+// SETUP_AP_PASSWORD); see shared/board_net/src/board_wifi.h. Scans, connection
+// attempts, flash writes and restarts all wait for the link to go quiet.
+//
 // Serial console (115200 baud) for bring-up:
 //   l = packet log on/off (one line per packet from the Game Boy)
 //   i = show state (wifi, rows buffered, counters, last print parameters)
@@ -18,9 +23,17 @@
 #include <WiFi.h>
 #include <soc/gpio_struct.h>
 
+#include "board_wifi.h"
 #include "config.h"
 #include "printer_emu.h"
+#include "relay_client.h"
 #include "secrets.h"
+
+#ifndef SETUP_AP_PASSWORD
+#warning "SETUP_AP_PASSWORD is not set in secrets.h; the setup hotspot uses the default password from main.cpp"
+#define SETUP_AP_PASSWORD "gameboy-printer"
+#endif
+static_assert(sizeof(SETUP_AP_PASSWORD) - 1 >= 8, "SETUP_AP_PASSWORD needs at least 8 characters (WPA2)");
 
 static PrinterEmu emu;
 static uint8_t* tiles = nullptr;
@@ -132,27 +145,10 @@ static void drainPacketLog() {
 }
 
 // ---------------------------------------------------------------------------
-// Wifi. Never blocks: the Game Boy half works without it.
+// Wifi (shared/board_net). The Game Boy half works without it. Anything that
+// could hold up the loop or write to flash waits while the link is busy.
 
-static void serviceWifi() {
-  static bool wasConnected = false;
-  static uint32_t lastBeginMs = 0;
-  static bool begun = false;
-  bool connected = WiFi.status() == WL_CONNECTED;
-  if (connected != wasConnected) {
-    if (connected) Serial.printf("Wifi connected, IP %s\n", WiFi.localIP().toString().c_str());
-    else Serial.println("Wifi lost, reconnecting.");
-    wasConnected = connected;
-  }
-  if (connected) return;
-  if (begun && millis() - lastBeginMs < 15000) return;
-  if (begun && linkIdleMs() < LINK_IDLE_MS) return;  // not while the Game Boy is talking
-  if (!begun) Serial.printf("Joining wifi \"%s\"...\n", WIFI_SSID);
-  WiFi.disconnect();
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  begun = true;
-  lastBeginMs = millis();
-}
+static bool linkBusy() { return linkIdleMs() < LINK_IDLE_MS; }
 
 // ---------------------------------------------------------------------------
 // Relay
@@ -205,8 +201,7 @@ static int postPicture(uint32_t generation, size_t bytes, uint8_t exposure) {
   HTTPClient http;
   http.setReuse(false);  // close after each request, so a cut-short upload cannot be mistaken for a whole one
   http.setConnectTimeout(4000);
-  http.setTimeout(10000);
-  http.begin(String(SERVER_URL) + "/device/photo?key=" + DEVICE_KEY + "&exposure=" + exp);
+  relayStart(http, "/device/photo?exposure=" + String(exp), 15000);
   http.addHeader("Content-Type", "application/octet-stream");
   PictureStream body(generation, bytes);
   int code = http.sendRequest("POST", &body, bytes);
@@ -214,21 +209,29 @@ static int postPicture(uint32_t generation, size_t bytes, uint8_t exposure) {
   return body.aborted() ? UPLOAD_ABORTED : code;
 }
 
-static void pingRelay() {
+// Returns true when the relay handed over a wifi command, so the next ping
+// (which acknowledges it) can go out straight away.
+static bool pingRelay() {
   static int lastCode = 200;
   HTTPClient http;
   http.setReuse(false);
   http.setConnectTimeout(3000);
-  http.setTimeout(4000);
-  http.begin(String(SERVER_URL) + "/device/ping?key=" + DEVICE_KEY + "&who=gameboy&rssi=" +
-             WiFi.RSSI() + "&up=" + (millis() / 1000));
+  // The relay also reports this board's saved networks to the host's panel, and may answer with a new one.
+  relayStart(http, "/device/ping?who=gameboy&rssi=" + String(WiFi.RSSI()) + "&up=" + (millis() / 1000) +
+                       relayWifiQuery(),
+             relaySecure() ? 10000 : 4000);
+  const char* wanted[] = {"X-Wifi"};
+  http.collectHeaders(wanted, 1);
   int code = http.GET();
+  String wifiCmd = http.header("X-Wifi");
   http.end();
   if (code != lastCode) {  // only report changes, not every 20 s
     if (code == 200) Serial.println("Relay is answering pings again.");
+    else if (code == 404) Serial.println("Relay refused the ping (HTTP 404): check DEVICE_KEY and SERVER_URL.");
     else Serial.printf("Relay ping failed (HTTP %d)\n", code);
     lastCode = code;
   }
+  return code == 200 && relayWifiCommand(wifiCmd);  // saved for next time; the link is quiet (see servicePing)
 }
 
 // Notices pictures finishing (or being replaced) and sends them when it is safe.
@@ -255,7 +258,7 @@ static void servicePicture() {
   if ((int32_t)(millis() - nextAttemptMs) < 0) return;
   // Wait until the Game Boy has gone quiet (it polls status while we "print").
   if (info.printing || linkIdleMs() < LINK_IDLE_MS) return;
-  if (WiFi.status() != WL_CONNECTED) {
+  if (!BoardWifi::connected()) {
     static uint32_t lastNoteMs = 0;
     if (millis() - lastNoteMs > 10000) {
       Serial.println("Picture waiting: no wifi yet.");
@@ -294,9 +297,9 @@ static void servicePicture() {
 static void servicePing() {
   static uint32_t lastPingMs = 0;
   if (millis() - lastPingMs < PING_INTERVAL_MS) return;
-  if (WiFi.status() != WL_CONNECTED || linkIdleMs() < LINK_IDLE_MS) return;
+  if (!BoardWifi::connected() || linkBusy()) return;
   lastPingMs = millis();
-  pingRelay();
+  if (pingRelay()) lastPingMs = millis() - PING_INTERVAL_MS + 1000;  // acknowledge it in a second
 }
 
 // ---------------------------------------------------------------------------
@@ -306,12 +309,18 @@ static void showInfo() {
   PrinterEmu::Info info;
   emuInfo(&info);
   Serial.println("--- state ---");
-  if (WiFi.status() == WL_CONNECTED) {
-    Serial.printf("wifi: connected, IP %s, RSSI %d dBm\n", WiFi.localIP().toString().c_str(),
-                  WiFi.RSSI());
+  if (BoardWifi::connected()) {
+    Serial.printf("wifi: connected to \"%s\", IP %s, RSSI %d dBm\n", WiFi.SSID().c_str(),
+                  WiFi.localIP().toString().c_str(), WiFi.RSSI());
+  } else if (BoardWifi::inSetupMode()) {
+    Serial.println("wifi: no network, setup hotspot \"GBPrinter-Setup-GB\" is on (http://192.168.4.1)");
   } else {
     Serial.printf("wifi: not connected (status %d)\n", (int)WiFi.status());
   }
+  Serial.printf("wifi: %d saved network%s", BoardWifi::savedCount(), BoardWifi::savedCount() == 1 ? "" : "s");
+  for (int i = 0; i < BoardWifi::savedCount(); ++i)
+    Serial.printf("%s\"%s\"", i ? ", " : ": ", BoardWifi::savedSsid(i).c_str());
+  Serial.printf(", built in \"%s\"\n", BoardWifi::builtinSsid());
   Serial.printf("relay: %s\n", SERVER_URL);
   Serial.printf("link: last clock edge %u ms ago, clock pin reads %d (1 = Game Boy on and idle)\n",
                 (unsigned)linkIdleMs(), digitalRead(PIN_GB_CLOCK));
@@ -339,9 +348,9 @@ static void showInfo() {
                 info.lastPrint[1] & 0x0F, info.lastPrint[2], info.lastPrint[3]);
   Serial.printf("pictures: %u sent, %u failed tries, %u dropped unsent\n", (unsigned)picturesSent,
                 (unsigned)picturesFailed, (unsigned)info.droppedPictures);
-  Serial.printf("packet log: %s (%u lines lost while busy), free heap %u, up %u s\n",
+  Serial.printf("packet log: %s (%u lines lost while busy), free heap %u (largest block %u, lowest %u), up %u s\n",
                 packetLog ? "on" : "off", (unsigned)info.logOverruns, (unsigned)ESP.getFreeHeap(),
-                (unsigned)(millis() / 1000));
+                (unsigned)ESP.getMaxAllocHeap(), (unsigned)ESP.getMinFreeHeap(), (unsigned)(millis() / 1000));
 }
 
 // Same pattern as the printer bridge's test print, built one 16-row band at a
@@ -452,15 +461,23 @@ void setup() {
   Serial.printf("Listening for a Game Boy: clock GPIO %d, data in GPIO %d, data out GPIO %d\n",
                 PIN_GB_CLOCK, PIN_GB_DATA_IN, PIN_GB_DATA_OUT);
 
-  WiFi.persistent(false);  // no flash writes for wifi settings: flash writes stall interrupts
-  WiFi.mode(WIFI_STA);
-  WiFi.setAutoReconnect(true);
+  // The wifi module turns off the wifi driver's own flash writes (they stall interrupts); its own saved
+  // networks are only written while the link is quiet.
+  BoardWifiConfig wifi;
+  wifi.builtinSsid = WIFI_SSID;
+  wifi.builtinPassword = WIFI_PASSWORD;
+  wifi.apSsid = "GBPrinter-Setup-GB";
+  wifi.apPassword = SETUP_AP_PASSWORD;
+  wifi.boardName = "Game Boy side";
+  wifi.busy = linkBusy;
+  BoardWifi::begin(wifi);
+  relayBegin(SERVER_URL, DEVICE_KEY);
 }
 
 void loop() {
   handleSerial();
   drainPacketLog();
-  serviceWifi();
+  BoardWifi::loop();
   servicePicture();
   servicePing();
   delay(2);

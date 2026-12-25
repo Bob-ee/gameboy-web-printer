@@ -1,0 +1,7 @@
+{
+  "name": "board_net",
+  "version": "1.0.0",
+  "description": "Wifi (saved networks, setup hotspot) and relay connection shared by both Game Boy Printer boards",
+  "frameworks": "arduino",
+  "platforms": "espressif32"
+}
