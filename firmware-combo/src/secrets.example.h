@@ -5,7 +5,7 @@
 #define WIFI_PASSWORD "your-wifi-password"
 
 // The relay on the Raspberry Pi, reached over the LAN (plain http, no trailing slash).
-#define SERVER_URL "http://192.168.0.91:8790"
+#define SERVER_URL "http://192.168.1.50:8790"
 
 // Must match DEVICE_KEY in the relay's .env file.
 #define DEVICE_KEY "change-me"
