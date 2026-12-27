@@ -236,7 +236,11 @@ The printer-side board sits in a two-part snap-fit box mounted to the printer wi
 cd server && npm install
 cp .env.example .env      # GUEST_KEY, DEVICE_KEY, and HOST_KEY for host mode
 npm start
+npm test                  # relay tests; no printer or boards needed
 ```
+
+`npm start` reads `server/.env` on Node 20.12 or newer. On older Node, export the variables first
+(`set -a; . ./.env; set +a`).
 
 Generate keys with `openssl rand -hex 12`. `DEVICE_KEY` has to match the boards. Guests use
 `https://<host>/?k=<GUEST_KEY>`, and the display is `https://<host>/wall`. A systemd unit is included
