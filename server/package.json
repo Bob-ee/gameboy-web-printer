@@ -5,7 +5,8 @@
   "description": "Print queue and phone web page for a wifi-connected Game Boy Printer",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test"
   },
   "engines": {
     "node": ">=18"

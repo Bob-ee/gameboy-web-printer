@@ -9,6 +9,16 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
+// `npm start` reads the .env next to this file. Variables already set (by systemd, say) win.
+// process.loadEnvFile arrived in Node 20.12; on anything older, export the variables yourself.
+if (require.main === module && process.loadEnvFile) {
+  try {
+    process.loadEnvFile(path.join(__dirname, '.env'));
+  } catch (e) {
+    if (e.code !== 'ENOENT') console.error('could not read .env:', e.message);
+  }
+}
+
 const PORT = Number(process.env.PORT) || 8790;
 const HOST = process.env.HOST || '0.0.0.0'; // the ESP32 reaches this over the LAN
 const GUEST_KEY = process.env.GUEST_KEY || '';
@@ -263,8 +273,14 @@ function readBody(req, limit) {
   });
 }
 
+// Who to hold wrong codes against. CF-Connecting-IP is only believed from the tunnel (cloudflared on this
+// machine, or an address listed in TRUSTED_PROXIES). Anyone else could send a new one with every guess.
+const TRUSTED_PROXIES = new Set(['127.0.0.1', '::1', ...String(process.env.TRUSTED_PROXIES || '').split(',').map((a) => a.trim()).filter(Boolean)]);
 function clientIp(req) {
-  return req.headers['cf-connecting-ip'] || req.socket.remoteAddress || '?';
+  const from = lanIp(req);
+  // Same address at both ends means this machine, reached by its LAN address rather than localhost.
+  const tunnel = TRUSTED_PROXIES.has(from) || from === String(req.socket.localAddress || '').replace(/^::ffff:/, '');
+  return (tunnel && req.headers['cf-connecting-ip']) || from || '?';
 }
 
 function exposureFrom(url) {
@@ -465,6 +481,10 @@ async function galleryZip() {
 }
 
 const csvCell = (v) => `"${String(v).replace(/"/g, '""')}"`;
+// A name is typed by a guest and opened by the host, often in a spreadsheet, where a leading = + - or @ makes
+// it a formula. An apostrophe keeps it text; it comes off again for the host panel.
+const asText = (v) => (/^[=+\-@]/.test(v) ? `'${v}` : v);
+const fromText = (v) => v.replace(/^'(?=[=+\-@])/, '');
 
 // One line of the guests file back into its cells (the reverse of csvCell).
 function csvLine(line) {
@@ -489,7 +509,7 @@ async function readGuests() {
   }
   return text.split('\n').slice(1).filter((l) => l.trim()).map((l) => {
     const c = csvLine(l.replace(/\r$/, ''));
-    return { when: c[0] || '', name: c[1] || '', phone: c[2] || '' };
+    return { when: c[0] || '', name: fromText(c[1] || ''), phone: c[2] || '' };
   });
 }
 
@@ -1030,12 +1050,12 @@ async function handle(req, res) {
       } catch {
         return send(res, 400, { error: 'That did not come through. Try again.' });
       }
-      const name = String(body.name || '').replace(/[\x00-\x1f]/g, ' ').trim().slice(0, 60);
-      const phone = String(body.phone || '').replace(/[^0-9+]/g, '');
+      const name = String((body && body.name) || '').replace(/[\x00-\x1f]/g, ' ').trim().slice(0, 60);
+      const phone = String((body && body.phone) || '').replace(/[^0-9+]/g, '');
       if (!name) return send(res, 400, { error: 'Add your name.' });
       if (phone.replace(/\D/g, '').length < 7 || phone.length > 16) return send(res, 400, { error: 'That phone number does not look right.' });
       const fresh = !fs.existsSync(GUESTS_FILE);
-      await fs.promises.appendFile(GUESTS_FILE, (fresh ? 'when,name,phone\n' : '') + [new Date().toISOString(), name, phone].map(csvCell).join(',') + '\n', { mode: 0o600 });
+      await fs.promises.appendFile(GUESTS_FILE, (fresh ? 'when,name,phone\n' : '') + [new Date().toISOString(), asText(name), phone].map(csvCell).join(',') + '\n', { mode: 0o600 });
       const token = crypto.randomBytes(12).toString('hex');
       zipTokens.set(token, now + ZIP_TOKEN_MS);
       console.log('photo download signup recorded');
@@ -1083,4 +1103,4 @@ if (require.main === module) {
   server.listen(PORT, HOST, () => console.log(`Game Boy Printer relay listening on ${HOST}:${PORT}`));
 }
 
-module.exports = { server, grayToTiles };
+module.exports = { server, grayToTiles, clientIp };
